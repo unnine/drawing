@@ -30,9 +30,21 @@
 
             <div class="tool-section">
                 <h3>설정</h3>
-                <label>선 두께: <input type="range" id="lineWidth" min="1" max="10" value="2"></label>
-                <label>색상: <input type="color" id="color" value="#000000"></label>
+                <label>기본 선 두께: <input type="range" id="lineWidth" min="1" max="10" value="2"></label>
+                <label>기본 색상: <input type="color" id="color" value="#000000"></label>
                 <label>폰트 크기: <input type="number" id="fontSize" value="14" min="8" max="48"></label>
+                <div id="selectedLineControl" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 2px solid #667eea;">
+                    <label style="color: #667eea; font-weight: bold;">
+                        <span id="selectedLineLabel">선택된 경계선</span>
+                    </label>
+                    <label style="color: #495057;">
+                        두께: <input type="range" id="selectedLineWidth" min="1" max="20" value="2">
+                        <span id="selectedLineValue">2</span>px
+                    </label>
+                    <label style="color: #495057;">
+                        색상: <input type="color" id="selectedLineColor" value="#000000">
+                    </label>
+                </div>
             </div>
 
             <div class="tool-section">

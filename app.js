@@ -38,6 +38,9 @@ let resizingLineType = null; // 'row' or 'col'
 let resizingLineIndex = -1; // 리사이징 중인 행/열 인덱스
 let lineResizeStartPos = 0;
 let hoveredLine = null; // 현재 hover 중인 경계선 정보
+let selectedLine = null; // 현재 선택된 경계선 정보
+let lineThicknesses = { rows: {}, cols: {} }; // 각 경계선의 두께 정보
+let lineColors = { rows: {}, cols: {} }; // 각 경계선의 색상 정보
 
 // 설정 값
 let lineWidth = 2;
@@ -72,11 +75,28 @@ function drawTable(x, y, width, height, rows, cols) {
     // 세로선 그리기
     let currentX = x;
     for (let i = 0; i <= cols; i++) {
-        // hover된 열 경계선인지 확인
+        // hover 또는 선택된 열 경계선인지 확인
         const isHovered = hoveredLine && hoveredLine.type === 'col' && hoveredLine.index === i;
+        const isSelected = selectedLine && selectedLine.type === 'col' && selectedLine.index === i;
         
-        ctx.strokeStyle = isHovered ? '#667eea' : currentColor;
-        ctx.lineWidth = isHovered ? lineWidth + 2 : lineWidth;
+        // 선택된 경계선의 두께와 색상 가져오기
+        const customThickness = lineThicknesses.cols[i];
+        const customColor = lineColors.cols[i];
+        const defaultThickness = lineWidth;
+        const defaultColor = currentColor;
+        const thickness = customThickness !== undefined ? customThickness : defaultThickness;
+        const color = customColor !== undefined ? customColor : defaultColor;
+        
+        if (isSelected) {
+            ctx.strokeStyle = '#667eea';
+            ctx.lineWidth = thickness + 3;
+        } else if (isHovered) {
+            ctx.strokeStyle = '#667eea';
+            ctx.lineWidth = thickness + 2;
+        } else {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = thickness;
+        }
         
         ctx.beginPath();
         ctx.moveTo(currentX, y);
@@ -91,11 +111,28 @@ function drawTable(x, y, width, height, rows, cols) {
     // 가로선 그리기
     let currentY = y;
     for (let i = 0; i <= rows; i++) {
-        // hover된 행 경계선인지 확인
+        // hover 또는 선택된 행 경계선인지 확인
         const isHovered = hoveredLine && hoveredLine.type === 'row' && hoveredLine.index === i;
+        const isSelected = selectedLine && selectedLine.type === 'row' && selectedLine.index === i;
         
-        ctx.strokeStyle = isHovered ? '#667eea' : currentColor;
-        ctx.lineWidth = isHovered ? lineWidth + 2 : lineWidth;
+        // 선택된 경계선의 두께와 색상 가져오기
+        const customThickness = lineThicknesses.rows[i];
+        const customColor = lineColors.rows[i];
+        const defaultThickness = lineWidth;
+        const defaultColor = currentColor;
+        const thickness = customThickness !== undefined ? customThickness : defaultThickness;
+        const color = customColor !== undefined ? customColor : defaultColor;
+        
+        if (isSelected) {
+            ctx.strokeStyle = '#667eea';
+            ctx.lineWidth = thickness + 3;
+        } else if (isHovered) {
+            ctx.strokeStyle = '#667eea';
+            ctx.lineWidth = thickness + 2;
+        } else {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = thickness;
+        }
         
         ctx.beginPath();
         ctx.moveTo(x, currentY);
@@ -366,14 +403,18 @@ canvas.addEventListener('mousedown', (e) => {
         return;
     }
     
-    // 행/열 경계선 체크
+    // 행/열 경계선 체크 (Shift 키를 눌렀을 때만)
     const tableLine = getTableLine(x, y);
-    if (tableLine) {
-        isResizingLine = true;
+    if (tableLine && e.shiftKey) {
+        // Shift + 클릭: 경계선 선택 (일단 선택 상태로 만들고, 드래그가 감지되면 크기 조절로 전환)
+        selectedLine = tableLine;
+        isResizingLine = true; // 드래그 준비 상태
         resizingLineType = tableLine.type;
         resizingLineIndex = tableLine.index;
         lineResizeStartPos = tableLine.type === 'row' ? y : x;
-        updateStatus(`${tableLine.type === 'row' ? '행' : '열'} 크기 조절 중...`);
+        updateSelectedLineUI();
+        redrawCanvas();
+        updateStatus(`경계선 선택됨 (${tableLine.type === 'row' ? '행' : '열'} ${tableLine.index}) - 드래그하여 크기 조절 가능`);
         return;
     }
     
@@ -396,11 +437,16 @@ canvas.addEventListener('mousedown', (e) => {
         }
         return;
     } else {
-        // 표 외부를 클릭하면 포커스 해제
+        // 표 외부를 클릭하면 포커스 및 경계선 선택 해제
         if (isTableFocused) {
             isTableFocused = false;
             redrawCanvas();
             updateStatus('포커스 해제');
+        }
+        if (selectedLine) {
+            selectedLine = null;
+            updateSelectedLineUI();
+            redrawCanvas();
         }
     }
     
@@ -424,42 +470,47 @@ canvas.addEventListener('mousemove', (e) => {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     
-    // 행/열 경계선 리사이징 중
+    // 행/열 경계선 리사이징 중 (드래그 감지되면 크기 조절 모드)
     if (isResizingLine) {
         const currentPos = resizingLineType === 'row' ? y : x;
         const delta = currentPos - lineResizeStartPos;
         
-        if (resizingLineType === 'row') {
-            // 행 높이 조절
-            const prevRowHeight = tableData.rowHeights[resizingLineIndex - 1];
-            const currentRowHeight = tableData.rowHeights[resizingLineIndex];
-            
-            const newPrevHeight = prevRowHeight + delta;
-            const newCurrentHeight = currentRowHeight - delta;
-            
-            // 최소 높이 제한 (20px)
-            if (newPrevHeight >= 20 && newCurrentHeight >= 20) {
-                tableData.rowHeights[resizingLineIndex - 1] = newPrevHeight;
-                tableData.rowHeights[resizingLineIndex] = newCurrentHeight;
-                lineResizeStartPos = currentPos;
-                recalculateCells();
-                redrawCanvas();
-            }
-        } else {
-            // 열 너비 조절
-            const prevColWidth = tableData.colWidths[resizingLineIndex - 1];
-            const currentColWidth = tableData.colWidths[resizingLineIndex];
-            
-            const newPrevWidth = prevColWidth + delta;
-            const newCurrentWidth = currentColWidth - delta;
-            
-            // 최소 너비 제한 (20px)
-            if (newPrevWidth >= 20 && newCurrentWidth >= 20) {
-                tableData.colWidths[resizingLineIndex - 1] = newPrevWidth;
-                tableData.colWidths[resizingLineIndex] = newCurrentWidth;
-                lineResizeStartPos = currentPos;
-                recalculateCells();
-                redrawCanvas();
+        // 드래그가 감지되면 크기 조절 진행
+        if (Math.abs(delta) > 2) { // 2px 이상 움직이면 드래그로 간주
+            if (resizingLineType === 'row') {
+                // 행 높이 조절
+                const prevRowHeight = tableData.rowHeights[resizingLineIndex - 1];
+                const currentRowHeight = tableData.rowHeights[resizingLineIndex];
+                
+                const newPrevHeight = prevRowHeight + delta;
+                const newCurrentHeight = currentRowHeight - delta;
+                
+                // 최소 높이 제한 (20px)
+                if (newPrevHeight >= 20 && newCurrentHeight >= 20) {
+                    tableData.rowHeights[resizingLineIndex - 1] = newPrevHeight;
+                    tableData.rowHeights[resizingLineIndex] = newCurrentHeight;
+                    lineResizeStartPos = currentPos;
+                    recalculateCells();
+                    redrawCanvas();
+                    updateStatus(`Shift + 드래그: ${resizingLineType === 'row' ? '행' : '열'} 크기 조절 중...`);
+                }
+            } else {
+                // 열 너비 조절
+                const prevColWidth = tableData.colWidths[resizingLineIndex - 1];
+                const currentColWidth = tableData.colWidths[resizingLineIndex];
+                
+                const newPrevWidth = prevColWidth + delta;
+                const newCurrentWidth = currentColWidth - delta;
+                
+                // 최소 너비 제한 (20px)
+                if (newPrevWidth >= 20 && newCurrentWidth >= 20) {
+                    tableData.colWidths[resizingLineIndex - 1] = newPrevWidth;
+                    tableData.colWidths[resizingLineIndex] = newCurrentWidth;
+                    lineResizeStartPos = currentPos;
+                    recalculateCells();
+                    redrawCanvas();
+                    updateStatus(`Shift + 드래그: ${resizingLineType === 'row' ? '행' : '열'} 크기 조절 중...`);
+                }
             }
         }
         return;
@@ -496,10 +547,12 @@ canvas.addEventListener('mousemove', (e) => {
     // 커서 및 hover 상태 업데이트
     if (!isDrawing && !isResizing && !isMovingTable && !isResizingLine) {
         const handle = getResizeHandle(x, y);
-        const tableLine = getTableLine(x, y);
         const insideTable = isInsideTable(x, y);
         
-        // hover된 경계선 업데이트
+        // Shift 키가 눌린 경우에만 경계선 hover 감지
+        const tableLine = e.shiftKey ? getTableLine(x, y) : null;
+        
+        // hover된 경계선 업데이트 (Shift 키를 누른 경우에만)
         if (tableLine && (!hoveredLine || hoveredLine.type !== tableLine.type || hoveredLine.index !== tableLine.index)) {
             hoveredLine = tableLine;
             redrawCanvas();
@@ -579,7 +632,11 @@ canvas.addEventListener('mouseup', (e) => {
         isResizingLine = false;
         resizingLineType = null;
         resizingLineIndex = -1;
-        updateStatus(`${lineType === 'row' ? '행' : '열'} 크기 조절 완료`);
+        
+        // 드래그가 거의 없었다면 "선택됨", 드래그가 있었다면 "크기 조절 완료"
+        if (selectedLine) {
+            updateStatus(`경계선 선택됨 (${selectedLine.type === 'row' ? '행' : '열'} ${selectedLine.index}) - 두께/색상 조절 가능`);
+        }
         return;
     }
     
@@ -635,7 +692,7 @@ canvas.addEventListener('mouseout', () => {
     isMovingTable = false;
     isResizingLine = false;
     
-    // hover 상태 초기화
+    // hover 상태 초기화 (선택 상태는 유지)
     if (hoveredLine) {
         hoveredLine = null;
         redrawCanvas();
@@ -800,6 +857,10 @@ document.getElementById('clearCanvas').addEventListener('click', () => {
     isMovingTable = false;
     isResizingLine = false;
     hoveredLine = null;
+    selectedLine = null;
+    lineThicknesses = { rows: {}, cols: {} };
+    lineColors = { rows: {}, cols: {} };
+    updateSelectedLineUI();
     init();
 });
 document.getElementById('exportExcel').addEventListener('click', exportToExcel);
@@ -854,6 +915,51 @@ document.getElementById('color').addEventListener('input', (e) => {
 document.getElementById('fontSize').addEventListener('input', (e) => {
     fontSize = parseInt(e.target.value);
 });
+
+// 선택된 경계선 두께 조절
+document.getElementById('selectedLineWidth').addEventListener('input', (e) => {
+    const thickness = parseInt(e.target.value);
+    document.getElementById('selectedLineValue').textContent = thickness;
+    
+    if (selectedLine) {
+        const key = selectedLine.type === 'row' ? 'rows' : 'cols';
+        lineThicknesses[key][selectedLine.index] = thickness;
+        redrawCanvas();
+    }
+});
+
+// 선택된 경계선 색상 조절
+document.getElementById('selectedLineColor').addEventListener('input', (e) => {
+    const color = e.target.value;
+    
+    if (selectedLine) {
+        const key = selectedLine.type === 'row' ? 'rows' : 'cols';
+        lineColors[key][selectedLine.index] = color;
+        redrawCanvas();
+    }
+});
+
+// 선택된 경계선 UI 업데이트
+function updateSelectedLineUI() {
+    const control = document.getElementById('selectedLineControl');
+    const slider = document.getElementById('selectedLineWidth');
+    const colorPicker = document.getElementById('selectedLineColor');
+    const valueDisplay = document.getElementById('selectedLineValue');
+    const label = document.getElementById('selectedLineLabel');
+    
+    if (selectedLine) {
+        control.style.display = 'block';
+        const key = selectedLine.type === 'row' ? 'rows' : 'cols';
+        const currentThickness = lineThicknesses[key][selectedLine.index] || lineWidth;
+        const selectedColor = lineColors[key][selectedLine.index] || currentColor;
+        slider.value = currentThickness;
+        valueDisplay.textContent = currentThickness;
+        colorPicker.value = selectedColor;
+        label.textContent = `${selectedLine.type === 'row' ? '행' : '열'} 경계선 ${selectedLine.index}`;
+    } else {
+        control.style.display = 'none';
+    }
+}
 
 // 초기화 실행
 init();
