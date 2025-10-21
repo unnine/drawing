@@ -9,7 +9,17 @@ canvas.height = 700;
 // 상태 변수
 let isDrawing = false;
 let currentMode = 'text'; // 'text', 'draw', 'erase', 'createTable', 'resize'
-let tableData = { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0 };
+let tableData = { 
+    rows: 0, 
+    cols: 0, 
+    cells: [], 
+    x: 0, 
+    y: 0, 
+    width: 0, 
+    height: 0,
+    rowHeights: [], // 각 행의 높이
+    colWidths: []   // 각 열의 너비
+};
 let textInputs = []; // 텍스트 입력 데이터 저장
 
 // 표 그리기/리사이징 상태
@@ -21,6 +31,13 @@ let isTableFocused = false; // 표 포커스 상태
 let isMovingTable = false; // 표 이동 상태
 let moveStartX = 0;
 let moveStartY = 0;
+
+// 행/열 경계선 리사이징 상태
+let isResizingLine = false;
+let resizingLineType = null; // 'row' or 'col'
+let resizingLineIndex = -1; // 리사이징 중인 행/열 인덱스
+let lineResizeStartPos = 0;
+let hoveredLine = null; // 현재 hover 중인 경계선 정보
 
 // 설정 값
 let lineWidth = 2;
@@ -44,28 +61,50 @@ function updateStatus(message) {
 
 // 표 그리기 (내부 함수)
 function drawTable(x, y, width, height, rows, cols) {
-    const cellWidth = width / cols;
-    const cellHeight = height / rows;
-    
-    ctx.strokeStyle = currentColor;
-    ctx.lineWidth = lineWidth;
-    
-    // 세로선
-    for (let i = 0; i <= cols; i++) {
-        const lineX = x + i * cellWidth;
-        ctx.beginPath();
-        ctx.moveTo(lineX, y);
-        ctx.lineTo(lineX, y + height);
-        ctx.stroke();
+    // colWidths와 rowHeights가 없으면 균등 분할
+    if (!tableData.colWidths || tableData.colWidths.length !== cols) {
+        tableData.colWidths = new Array(cols).fill(width / cols);
+    }
+    if (!tableData.rowHeights || tableData.rowHeights.length !== rows) {
+        tableData.rowHeights = new Array(rows).fill(height / rows);
     }
     
-    // 가로선
-    for (let i = 0; i <= rows; i++) {
-        const lineY = y + i * cellHeight;
+    // 세로선 그리기
+    let currentX = x;
+    for (let i = 0; i <= cols; i++) {
+        // hover된 열 경계선인지 확인
+        const isHovered = hoveredLine && hoveredLine.type === 'col' && hoveredLine.index === i;
+        
+        ctx.strokeStyle = isHovered ? '#667eea' : currentColor;
+        ctx.lineWidth = isHovered ? lineWidth + 2 : lineWidth;
+        
         ctx.beginPath();
-        ctx.moveTo(x, lineY);
-        ctx.lineTo(x + width, lineY);
+        ctx.moveTo(currentX, y);
+        ctx.lineTo(currentX, y + height);
         ctx.stroke();
+        
+        if (i < cols) {
+            currentX += tableData.colWidths[i];
+        }
+    }
+    
+    // 가로선 그리기
+    let currentY = y;
+    for (let i = 0; i <= rows; i++) {
+        // hover된 행 경계선인지 확인
+        const isHovered = hoveredLine && hoveredLine.type === 'row' && hoveredLine.index === i;
+        
+        ctx.strokeStyle = isHovered ? '#667eea' : currentColor;
+        ctx.lineWidth = isHovered ? lineWidth + 2 : lineWidth;
+        
+        ctx.beginPath();
+        ctx.moveTo(x, currentY);
+        ctx.lineTo(x + width, currentY);
+        ctx.stroke();
+        
+        if (i < rows) {
+            currentY += tableData.rowHeights[i];
+        }
     }
     
     // 리사이징 핸들 그리기 (표가 포커스된 경우에만)
@@ -120,32 +159,89 @@ function redrawCanvas() {
 }
 
 // 표 데이터 업데이트
-function updateTableData(x, y, width, height) {
+function updateTableData(x, y, width, height, keepSizes = false) {
     const rows = parseInt(document.getElementById('rows').value);
     const cols = parseInt(document.getElementById('cols').value);
     
-    tableData = { rows, cols, cells: [], x, y, width, height };
+    // 기존 크기 정보 유지 또는 새로 생성
+    let colWidths, rowHeights;
     
-    const cellWidth = width / cols;
-    const cellHeight = height / rows;
+    if (keepSizes && tableData.colWidths && tableData.rowHeights) {
+        // 크기 정보 유지하면서 비율 조정
+        const oldWidth = tableData.colWidths.reduce((sum, w) => sum + w, 0);
+        const oldHeight = tableData.rowHeights.reduce((sum, h) => sum + h, 0);
+        
+        colWidths = tableData.colWidths.map(w => (w / oldWidth) * width);
+        rowHeights = tableData.rowHeights.map(h => (h / oldHeight) * height);
+    } else {
+        // 균등 분할
+        colWidths = new Array(cols).fill(width / cols);
+        rowHeights = new Array(rows).fill(height / rows);
+    }
+    
+    const oldCells = tableData.cells || [];
+    
+    tableData = { 
+        rows, 
+        cols, 
+        cells: [], 
+        x, 
+        y, 
+        width, 
+        height,
+        colWidths,
+        rowHeights
+    };
     
     // 셀 정보 저장
+    let currentY = y;
     for (let i = 0; i < rows; i++) {
+        let currentX = x;
         for (let j = 0; j < cols; j++) {
             // 기존 셀의 텍스트 찾기
-            const existingCell = tableData.cells.find(c => c.row === i && c.col === j);
+            const existingCell = oldCells.find(c => c.row === i && c.col === j);
             
             tableData.cells.push({
                 row: i,
                 col: j,
-                x: x + j * cellWidth,
-                y: y + i * cellHeight,
-                width: cellWidth,
-                height: cellHeight,
+                x: currentX,
+                y: currentY,
+                width: colWidths[j],
+                height: rowHeights[i],
                 text: existingCell ? existingCell.text : ''
             });
+            
+            currentX += colWidths[j];
         }
+        currentY += rowHeights[i];
     }
+}
+
+// 셀 위치 재계산 (행/열 크기 변경 후)
+function recalculateCells() {
+    if (!tableData.cells || tableData.cells.length === 0) return;
+    
+    const { x, y, rows, cols, rowHeights, colWidths } = tableData;
+    
+    let currentY = y;
+    for (let i = 0; i < rows; i++) {
+        let currentX = x;
+        for (let j = 0; j < cols; j++) {
+            const cell = tableData.cells.find(c => c.row === i && c.col === j);
+            if (cell) {
+                cell.x = currentX;
+                cell.y = currentY;
+                cell.width = colWidths[j];
+                cell.height = rowHeights[i];
+            }
+            currentX += colWidths[j];
+        }
+        currentY += rowHeights[i];
+    }
+    
+    // 전체 표 크기 업데이트
+    tableData.width = colWidths.reduce((sum, w) => sum + w, 0);
+    tableData.height = rowHeights.reduce((sum, h) => sum + h, 0);
 }
 
 // 표 영역 내에 있는지 확인
@@ -154,6 +250,36 @@ function isInsideTable(mouseX, mouseY) {
     
     const { x, y, width, height } = tableData;
     return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
+}
+
+// 행 또는 열 경계선 감지
+function getTableLine(mouseX, mouseY) {
+    if (!isTableFocused || tableData.width === 0) return null;
+    
+    const { x, y, rows, cols, rowHeights, colWidths } = tableData;
+    const threshold = 5; // 클릭 감지 범위 (픽셀)
+    
+    // 가로선 (행 경계) 확인 - 첫 번째와 마지막 선은 제외
+    let currentY = y;
+    for (let i = 1; i < rows; i++) {
+        currentY += rowHeights[i - 1];
+        if (Math.abs(mouseY - currentY) <= threshold && 
+            mouseX >= x && mouseX <= x + tableData.width) {
+            return { type: 'row', index: i, position: currentY };
+        }
+    }
+    
+    // 세로선 (열 경계) 확인 - 첫 번째와 마지막 선은 제외
+    let currentX = x;
+    for (let i = 1; i < cols; i++) {
+        currentX += colWidths[i - 1];
+        if (Math.abs(mouseX - currentX) <= threshold && 
+            mouseY >= y && mouseY <= y + tableData.height) {
+            return { type: 'col', index: i, position: currentX };
+        }
+    }
+    
+    return null;
 }
 
 // 리사이징 핸들 감지
@@ -185,7 +311,7 @@ function getResizeHandle(mouseX, mouseY) {
 }
 
 // 커서 스타일 업데이트
-function updateCursor(handle, insideTable = false) {
+function updateCursor(handle, insideTable = false, tableLine = null) {
     if (handle) {
         // 리사이징 핸들 위에 있을 때
         const cursorMap = {
@@ -199,6 +325,9 @@ function updateCursor(handle, insideTable = false) {
             'right': 'ew-resize'
         };
         canvas.style.cursor = cursorMap[handle] || 'default';
+    } else if (tableLine) {
+        // 행/열 경계선 위에 있을 때
+        canvas.style.cursor = tableLine.type === 'row' ? 'ns-resize' : 'ew-resize';
     } else if (insideTable && isTableFocused && currentMode !== 'text') {
         // 포커스된 표 내부에 있고 텍스트 모드가 아닐 때
         canvas.style.cursor = 'move';
@@ -234,6 +363,17 @@ canvas.addEventListener('mousedown', (e) => {
         resizeHandle = handle;
         tableStartX = x;
         tableStartY = y;
+        return;
+    }
+    
+    // 행/열 경계선 체크
+    const tableLine = getTableLine(x, y);
+    if (tableLine) {
+        isResizingLine = true;
+        resizingLineType = tableLine.type;
+        resizingLineIndex = tableLine.index;
+        lineResizeStartPos = tableLine.type === 'row' ? y : x;
+        updateStatus(`${tableLine.type === 'row' ? '행' : '열'} 크기 조절 중...`);
         return;
     }
     
@@ -284,6 +424,47 @@ canvas.addEventListener('mousemove', (e) => {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     
+    // 행/열 경계선 리사이징 중
+    if (isResizingLine) {
+        const currentPos = resizingLineType === 'row' ? y : x;
+        const delta = currentPos - lineResizeStartPos;
+        
+        if (resizingLineType === 'row') {
+            // 행 높이 조절
+            const prevRowHeight = tableData.rowHeights[resizingLineIndex - 1];
+            const currentRowHeight = tableData.rowHeights[resizingLineIndex];
+            
+            const newPrevHeight = prevRowHeight + delta;
+            const newCurrentHeight = currentRowHeight - delta;
+            
+            // 최소 높이 제한 (20px)
+            if (newPrevHeight >= 20 && newCurrentHeight >= 20) {
+                tableData.rowHeights[resizingLineIndex - 1] = newPrevHeight;
+                tableData.rowHeights[resizingLineIndex] = newCurrentHeight;
+                lineResizeStartPos = currentPos;
+                recalculateCells();
+                redrawCanvas();
+            }
+        } else {
+            // 열 너비 조절
+            const prevColWidth = tableData.colWidths[resizingLineIndex - 1];
+            const currentColWidth = tableData.colWidths[resizingLineIndex];
+            
+            const newPrevWidth = prevColWidth + delta;
+            const newCurrentWidth = currentColWidth - delta;
+            
+            // 최소 너비 제한 (20px)
+            if (newPrevWidth >= 20 && newCurrentWidth >= 20) {
+                tableData.colWidths[resizingLineIndex - 1] = newPrevWidth;
+                tableData.colWidths[resizingLineIndex] = newCurrentWidth;
+                lineResizeStartPos = currentPos;
+                recalculateCells();
+                redrawCanvas();
+            }
+        }
+        return;
+    }
+    
     // 표 이동 중
     if (isMovingTable) {
         const deltaX = x - moveStartX;
@@ -312,11 +493,22 @@ canvas.addEventListener('mousemove', (e) => {
         return;
     }
     
-    // 커서 업데이트 (포커스 여부와 관계없이)
-    if (!isDrawing && !isResizing && !isMovingTable) {
+    // 커서 및 hover 상태 업데이트
+    if (!isDrawing && !isResizing && !isMovingTable && !isResizingLine) {
         const handle = getResizeHandle(x, y);
+        const tableLine = getTableLine(x, y);
         const insideTable = isInsideTable(x, y);
-        updateCursor(handle, insideTable);
+        
+        // hover된 경계선 업데이트
+        if (tableLine && (!hoveredLine || hoveredLine.type !== tableLine.type || hoveredLine.index !== tableLine.index)) {
+            hoveredLine = tableLine;
+            redrawCanvas();
+        } else if (!tableLine && hoveredLine) {
+            hoveredLine = null;
+            redrawCanvas();
+        }
+        
+        updateCursor(handle, insideTable, tableLine);
     }
     
     // 리사이징 중
@@ -346,7 +538,7 @@ canvas.addEventListener('mousemove', (e) => {
         
         // 최소 크기 제한
         if (newWidth > 50 && newHeight > 50) {
-            updateTableData(newX, newY, newWidth, newHeight);
+            updateTableData(newX, newY, newWidth, newHeight, true);
             redrawCanvas();
             tableStartX = x;
             tableStartY = y;
@@ -382,6 +574,15 @@ canvas.addEventListener('mousemove', (e) => {
 });
 
 canvas.addEventListener('mouseup', (e) => {
+    if (isResizingLine) {
+        const lineType = resizingLineType; // 저장해두고 사용
+        isResizingLine = false;
+        resizingLineType = null;
+        resizingLineIndex = -1;
+        updateStatus(`${lineType === 'row' ? '행' : '열'} 크기 조절 완료`);
+        return;
+    }
+    
     if (isMovingTable) {
         isMovingTable = false;
         canvas.style.cursor = 'move';
@@ -432,6 +633,14 @@ canvas.addEventListener('mouseout', () => {
     isDrawing = false;
     isResizing = false;
     isMovingTable = false;
+    isResizingLine = false;
+    
+    // hover 상태 초기화
+    if (hoveredLine) {
+        hoveredLine = null;
+        redrawCanvas();
+    }
+    
     ctx.beginPath();
 });
 
@@ -585,10 +794,12 @@ async function exportToPdf() {
 
 // 이벤트 리스너
 document.getElementById('clearCanvas').addEventListener('click', () => {
-    tableData = { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0 };
+    tableData = { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0, rowHeights: [], colWidths: [] };
     textInputs = [];
     isTableFocused = false;
     isMovingTable = false;
+    isResizingLine = false;
+    hoveredLine = null;
     init();
 });
 document.getElementById('exportExcel').addEventListener('click', exportToExcel);
