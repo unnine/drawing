@@ -8,12 +8,12 @@
 </head>
 <body>
     <div class="container">
-        <header>
-            <h1>📝 Canvas 표 작성 도구</h1>
-            <p>표를 그리고, 텍스트를 입력한 후 Excel/PDF로 내보내세요</p>
-        </header>
+        <div class="main-content">
+            <div class="canvas-wrapper">
+                <canvas id="canvas"></canvas>
+            </div>
 
-        <div class="toolbar">
+            <div class="toolbar">
             <div class="tool-section">
                 <h3>표 설정</h3>
                 <label>행 수: <input type="number" id="rows" value="3" min="1" max="20"></label>
@@ -33,18 +33,20 @@
                 <label>기본 선 두께: <input type="range" id="lineWidth" min="1" max="10" value="2"></label>
                 <label>기본 색상: <input type="color" id="color" value="#000000"></label>
                 <label>폰트 크기: <input type="number" id="fontSize" value="14" min="8" max="48"></label>
-                <div id="selectedLineControl" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 2px solid #667eea;">
-                    <label style="color: #667eea; font-weight: bold;">
-                        <span id="selectedLineLabel">선택된 경계선</span>
-                    </label>
-                    <label style="color: #495057;">
-                        두께: <input type="range" id="selectedLineWidth" min="1" max="20" value="2">
-                        <span id="selectedLineValue">2</span>px
-                    </label>
-                    <label style="color: #495057;">
-                        색상: <input type="color" id="selectedLineColor" value="#000000">
-                    </label>
-                </div>
+            </div>
+
+            <div class="tool-section" id="selectedLineControl">
+                <h3>
+                    <span id="selectedLineLabel" style="color: #667eea;">경계선 스타일</span>
+                    <span id="selectedLineInfo" style="font-size: 0.9em; color: #999;">(선택 안 됨)</span>
+                </h3>
+                <label>
+                    두께: <input type="range" id="selectedLineWidth" min="1" max="20" value="2" disabled>
+                    <span id="selectedLineValue">2</span>px
+                </label>
+                <label>
+                    색상: <input type="color" id="selectedLineColor" value="#000000" disabled>
+                </label>
             </div>
 
             <div class="tool-section">
@@ -54,9 +56,6 @@
                 <button id="exportPdf" class="btn btn-success">📄 PDF 저장</button>
             </div>
         </div>
-
-        <div class="canvas-wrapper">
-            <canvas id="canvas"></canvas>
         </div>
 
         <div id="status" class="status-bar">준비 완료</div>

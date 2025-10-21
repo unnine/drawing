@@ -21,6 +21,8 @@ let tableData = {
     colWidths: []   // 각 열의 너비
 };
 let textInputs = []; // 텍스트 입력 데이터 저장
+let drawingPaths = []; // 자유 그리기 경로 저장
+let currentPath = null; // 현재 그리는 경로
 
 // 표 그리기/리사이징 상태
 let tableStartX = 0;
@@ -176,11 +178,31 @@ function drawResizeHandles(x, y, width, height) {
     });
 }
 
-// 표 재생성 (텍스트 포함)
+// 표 재생성 (텍스트 및 그리기 경로 포함)
 function redrawCanvas() {
     // 캔버스 초기화
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // 저장된 그리기 경로 다시 그리기
+    drawingPaths.forEach(path => {
+        ctx.lineWidth = path.lineWidth;
+        ctx.lineCap = 'round';
+        ctx.globalCompositeOperation = path.mode === 'erase' ? 'destination-out' : 'source-over';
+        ctx.strokeStyle = path.color;
+        
+        if (path.points.length > 0) {
+            ctx.beginPath();
+            ctx.moveTo(path.points[0].x, path.points[0].y);
+            for (let i = 1; i < path.points.length; i++) {
+                ctx.lineTo(path.points[i].x, path.points[i].y);
+            }
+            ctx.stroke();
+        }
+    });
+    
+    // globalCompositeOperation 원래대로 복구
+    ctx.globalCompositeOperation = 'source-over';
     
     // 표가 있으면 표 그리기
     if (tableData.width > 0) {
@@ -252,6 +274,20 @@ function updateTableData(x, y, width, height, keepSizes = false) {
         }
         currentY += rowHeights[i];
     }
+    
+    // 모든 텍스트의 표 소속 여부 재확인 (새 표가 생성되었을 때)
+    textInputs.forEach(textItem => {
+        const cell = findCell(textItem.x, textItem.y);
+        if (cell) {
+            textItem.isInTable = true;
+            textItem.cellRow = cell.row;
+            textItem.cellCol = cell.col;
+        } else {
+            textItem.isInTable = false;
+            textItem.cellRow = null;
+            textItem.cellCol = null;
+        }
+    });
 }
 
 // 셀 위치 재계산 (행/열 크기 변경 후)
@@ -461,7 +497,17 @@ canvas.addEventListener('mousedown', (e) => {
     } else if (!isInsideTable(x, y)) {
         // 표 내부가 아닐 때만 그리기/지우기 가능
         isDrawing = true;
-        draw(e);
+        // 새로운 경로 시작
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        
+        // 새로운 경로 객체 생성
+        currentPath = {
+            points: [{ x, y }],
+            color: currentColor,
+            lineWidth: lineWidth,
+            mode: currentMode // 'draw' or 'erase'
+        };
     }
 });
 
@@ -531,10 +577,12 @@ canvas.addEventListener('mousemove', (e) => {
             cell.y += deltaY;
         });
         
-        // 텍스트 위치 업데이트
+        // 표 안의 텍스트만 위치 업데이트
         textInputs.forEach(textItem => {
-            textItem.x += deltaX;
-            textItem.y += deltaY;
+            if (textItem.isInTable) {
+                textItem.x += deltaX;
+                textItem.y += deltaY;
+            }
         });
         
         moveStartX = x;
@@ -627,6 +675,12 @@ canvas.addEventListener('mousemove', (e) => {
 });
 
 canvas.addEventListener('mouseup', (e) => {
+    // 그리기 경로 저장
+    if (isDrawing && currentPath && currentPath.points.length > 1) {
+        drawingPaths.push(currentPath);
+        currentPath = null;
+    }
+    
     if (isResizingLine) {
         const lineType = resizingLineType; // 저장해두고 사용
         isResizingLine = false;
@@ -687,6 +741,12 @@ canvas.addEventListener('mouseup', (e) => {
 });
 
 canvas.addEventListener('mouseout', () => {
+    // 그리기 경로 저장
+    if (isDrawing && currentPath && currentPath.points.length > 1) {
+        drawingPaths.push(currentPath);
+        currentPath = null;
+    }
+    
     isDrawing = false;
     isResizing = false;
     isMovingTable = false;
@@ -709,11 +769,23 @@ function handleTextInput(x, y) {
         ctx.fillStyle = currentColor;
         ctx.fillText(text, x, y);
         
-        // 텍스트 데이터 저장
-        textInputs.push({ x, y, text, fontSize, color: currentColor });
-        
-        // 표 셀과 연결
+        // 표 셀과 연결 확인
         const cell = findCell(x, y);
+        const isInTable = cell !== undefined;
+        
+        // 텍스트 데이터 저장 (표 안에 있는지 여부 포함)
+        textInputs.push({ 
+            x, 
+            y, 
+            text, 
+            fontSize, 
+            color: currentColor,
+            isInTable: isInTable,
+            cellRow: cell ? cell.row : null,
+            cellCol: cell ? cell.col : null
+        });
+        
+        // 표 셀에 텍스트 저장
         if (cell) {
             cell.text = text;
         }
@@ -732,9 +804,14 @@ function findCell(x, y) {
 
 // 그리기
 function draw(e) {
+    if (!isDrawing || !currentPath) return;
+    
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    
+    // 현재 경로에 점 추가
+    currentPath.points.push({ x, y });
     
     ctx.lineWidth = lineWidth;
     ctx.lineCap = 'round';
@@ -853,6 +930,8 @@ async function exportToPdf() {
 document.getElementById('clearCanvas').addEventListener('click', () => {
     tableData = { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0, rowHeights: [], colWidths: [] };
     textInputs = [];
+    drawingPaths = [];
+    currentPath = null;
     isTableFocused = false;
     isMovingTable = false;
     isResizingLine = false;
@@ -941,23 +1020,33 @@ document.getElementById('selectedLineColor').addEventListener('input', (e) => {
 
 // 선택된 경계선 UI 업데이트
 function updateSelectedLineUI() {
-    const control = document.getElementById('selectedLineControl');
     const slider = document.getElementById('selectedLineWidth');
     const colorPicker = document.getElementById('selectedLineColor');
     const valueDisplay = document.getElementById('selectedLineValue');
-    const label = document.getElementById('selectedLineLabel');
+    const info = document.getElementById('selectedLineInfo');
     
     if (selectedLine) {
-        control.style.display = 'block';
+        // 활성화
+        slider.disabled = false;
+        colorPicker.disabled = false;
+        
         const key = selectedLine.type === 'row' ? 'rows' : 'cols';
         const currentThickness = lineThicknesses[key][selectedLine.index] || lineWidth;
         const selectedColor = lineColors[key][selectedLine.index] || currentColor;
         slider.value = currentThickness;
         valueDisplay.textContent = currentThickness;
         colorPicker.value = selectedColor;
-        label.textContent = `${selectedLine.type === 'row' ? '행' : '열'} 경계선 ${selectedLine.index}`;
+        info.textContent = `(${selectedLine.type === 'row' ? '행' : '열'} ${selectedLine.index})`;
+        info.style.color = '#667eea';
     } else {
-        control.style.display = 'none';
+        // 비활성화
+        slider.disabled = true;
+        colorPicker.disabled = true;
+        slider.value = 2;
+        valueDisplay.textContent = '2';
+        colorPicker.value = '#000000';
+        info.textContent = '(선택 안 됨)';
+        info.style.color = '#999';
     }
 }
 

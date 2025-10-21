@@ -6,57 +6,56 @@
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: white;
     min-height: 100vh;
-    padding: 20px;
+    padding: 0;
+    margin: 0;
 }
 
 .container {
-    max-width: 1400px;
-    margin: 0 auto;
+    max-width: 100%;
+    height: 100vh;
+    margin: 0;
     background: white;
-    border-radius: 20px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    box-shadow: none;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.main-content {
+    display: flex;
+    flex: 1;
     overflow: hidden;
 }
 
-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    padding: 30px;
-    text-align: center;
-}
-
-header h1 {
-    font-size: 2.5rem;
-    margin-bottom: 10px;
-}
-
-header p {
-    font-size: 1.1rem;
-    opacity: 0.9;
-}
-
 .toolbar {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 20px;
-    padding: 30px;
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    padding: 20px;
     background: #f8f9fa;
-    border-bottom: 2px solid #e9ecef;
+    border-left: 2px solid #e9ecef;
+    overflow-y: auto;
+    max-height: calc(100vh - 50px);
 }
 
 .tool-section {
     background: white;
-    padding: 20px;
-    border-radius: 10px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    padding: 15px;
+    border-radius: 0;
+    box-shadow: none;
+    border: 1px solid #e9ecef;
 }
 
 .tool-section h3 {
-    margin-bottom: 15px;
+    margin-bottom: 12px;
     color: #667eea;
-    font-size: 1.1rem;
+    font-size: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
 .tool-section label {
@@ -73,7 +72,7 @@ header p {
     padding: 8px;
     margin-top: 5px;
     border: 2px solid #e9ecef;
-    border-radius: 5px;
+    border-radius: 0;
     font-size: 14px;
 }
 
@@ -85,7 +84,7 @@ header p {
 .btn {
     padding: 10px 20px;
     border: none;
-    border-radius: 8px;
+    border-radius: 0;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -140,20 +139,21 @@ header p {
 }
 
 .canvas-wrapper {
+    flex: 1;
     padding: 30px;
     display: flex;
     justify-content: center;
     align-items: center;
     background: #f8f9fa;
-    min-height: 600px;
+    overflow: auto;
 }
 
 #canvas {
     background: white;
     border: 2px solid #dee2e6;
-    border-radius: 10px;
+    border-radius: 0;
     cursor: crosshair;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    box-shadow: none;
 }
 
 .status-bar {
@@ -164,16 +164,38 @@ header p {
     font-size: 14px;
 }
 
-@media (max-width: 768px) {
+#selectedLineControl input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#selectedLineControl label {
+    opacity: 1;
+}
+
+#selectedLineControl input:disabled + span {
+    opacity: 0.5;
+}
+
+@media (max-width: 1200px) {
+    .main-content {
+        flex-direction: column-reverse;
+    }
+    
     .toolbar {
-        grid-template-columns: 1fr;
+        width: 100%;
+        max-height: 300px;
+        border-left: none;
+        border-top: 2px solid #e9ecef;
     }
-    
-    header h1 {
-        font-size: 1.8rem;
-    }
-    
+}
+
+@media (max-width: 768px) {
     .canvas-wrapper {
+        padding: 15px;
+    }
+    
+    .toolbar {
         padding: 15px;
     }
 }
