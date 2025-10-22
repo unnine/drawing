@@ -17,7 +17,10 @@ const CONSTANTS = {
     COLORS: {
         PRIMARY: '#667eea',
         DEFAULT_LINE: '#000000',
-        DEFAULT_TEXT: '#000000'
+        DEFAULT_TEXT: '#000000',
+        SELECTED_CELL: 'rgba(102, 126, 234, 0.3)',
+        SELECTED_CELL_BORDER: '#667eea',
+        MERGED_CELL: 'rgba(230, 245, 255, 0.5)'  // 매우 옅은 파란색
     },
     DRAWING: {
         MIN_DRAG_DISTANCE: 2,
@@ -60,6 +63,8 @@ const elements = {
         textMode: document.getElementById('textMode'),
         drawMode: document.getElementById('drawMode'),
         eraseMode: document.getElementById('eraseMode'),
+        mergeCells: document.getElementById('mergeCells'),
+        splitCells: document.getElementById('splitCells'),
         clearCanvas: document.getElementById('clearCanvas'),
         exportExcel: document.getElementById('exportExcel'),
         exportPdf: document.getElementById('exportPdf')
@@ -115,6 +120,12 @@ const state = {
         selected: null,
         thicknesses: { rows: {}, cols: {} },
         colors: { rows: {}, cols: {} }
+    },
+    
+    // 셀 선택 및 병합 상태
+    cell: {
+        selected: [],      // 선택된 셀들 [{row, col}, ...]
+        merged: []         // 병합된 셀 그룹 [{cells: [{row, col}, ...], startRow, startCol, endRow, endCol}, ...]
     },
     
     // 그리기 데이터
@@ -210,7 +221,7 @@ const renderer = {
         
         const { x, y, width, height, rows, cols, colWidths, rowHeights } = state.table;
         
-        // 세로선
+        // 세로선 (병합된 셀 내부 경계는 제외)
         let currentX = x;
         for (let i = 0; i <= cols; i++) {
             const isHovered = state.line.hovered?.type === 'col' && state.line.hovered.index === i;
@@ -219,15 +230,35 @@ const renderer = {
             
             ctx.strokeStyle = style.color;
             ctx.lineWidth = style.thickness;
-            ctx.beginPath();
-            ctx.moveTo(currentX, y);
-            ctx.lineTo(currentX, y + height);
-            ctx.stroke();
+            
+            // 외곽선 (첫 번째 또는 마지막 선)은 항상 전체 그리기
+            if (i === 0 || i === cols) {
+                ctx.beginPath();
+                ctx.moveTo(currentX, y);
+                ctx.lineTo(currentX, y + height);
+                ctx.stroke();
+            } else {
+                // 내부 세로선은 각 행마다 세그먼트로 나누어 그리기
+                let segmentStartY = y;
+                for (let row = 0; row < rows; row++) {
+                    const segmentEndY = segmentStartY + rowHeights[row];
+                    
+                    // 이 세그먼트가 병합된 셀 내부가 아니면 그리기
+                    if (!cellManager.isVerticalLineInsideMerge(i, row)) {
+                        ctx.beginPath();
+                        ctx.moveTo(currentX, segmentStartY);
+                        ctx.lineTo(currentX, segmentEndY);
+                        ctx.stroke();
+                    }
+                    
+                    segmentStartY = segmentEndY;
+                }
+            }
             
             if (i < cols) currentX += colWidths[i];
         }
         
-        // 가로선
+        // 가로선 (병합된 셀 내부 경계는 제외)
         let currentY = y;
         for (let i = 0; i <= rows; i++) {
             const isHovered = state.line.hovered?.type === 'row' && state.line.hovered.index === i;
@@ -236,18 +267,120 @@ const renderer = {
             
             ctx.strokeStyle = style.color;
             ctx.lineWidth = style.thickness;
-            ctx.beginPath();
-            ctx.moveTo(x, currentY);
-            ctx.lineTo(x + width, currentY);
-            ctx.stroke();
+            
+            // 외곽선 (첫 번째 또는 마지막 선)은 항상 전체 그리기
+            if (i === 0 || i === rows) {
+                ctx.beginPath();
+                ctx.moveTo(x, currentY);
+                ctx.lineTo(x + width, currentY);
+                ctx.stroke();
+            } else {
+                // 내부 가로선은 각 열마다 세그먼트로 나누어 그리기
+                let segmentStartX = x;
+                for (let col = 0; col < cols; col++) {
+                    const segmentEndX = segmentStartX + colWidths[col];
+                    
+                    // 이 세그먼트가 병합된 셀 내부가 아니면 그리기
+                    if (!cellManager.isHorizontalLineInsideMerge(i, col)) {
+                        ctx.beginPath();
+                        ctx.moveTo(segmentStartX, currentY);
+                        ctx.lineTo(segmentEndX, currentY);
+                        ctx.stroke();
+                    }
+                    
+                    segmentStartX = segmentEndX;
+                }
+            }
             
             if (i < rows) currentY += rowHeights[i];
         }
+        
+        // 선택된 셀 하이라이트
+        this.drawSelectedCells();
+        
+        // 병합된 셀 하이라이트
+        this.drawMergedCells();
         
         // 리사이징 핸들 (포커스 시)
         if (state.tableControl.isFocused) {
             this.drawResizeHandles();
         }
+    },
+    
+    // 선택된 셀 그리기
+    drawSelectedCells() {
+        const processedMergedGroups = new Set();
+        
+        state.cell.selected.forEach(selected => {
+            const cell = state.table.cells.find(c => c.row === selected.row && c.col === selected.col);
+            if (!cell) return;
+            
+            // 병합된 셀인지 확인
+            const mergedGroup = cellManager.getMergedGroup(selected.row, selected.col);
+            
+            if (mergedGroup) {
+                // 병합된 셀 - 그룹 단위로 처리
+                const groupKey = `${mergedGroup.startRow}-${mergedGroup.startCol}`;
+                
+                if (!processedMergedGroups.has(groupKey)) {
+                    processedMergedGroups.add(groupKey);
+                    
+                    // 병합 영역 전체를 하나의 큰 셀처럼 하이라이트
+                    const startCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+                    );
+                    const endCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+                    );
+                    
+                    if (startCell && endCell) {
+                        const mergedX = startCell.x;
+                        const mergedY = startCell.y;
+                        const mergedWidth = (endCell.x + endCell.width) - startCell.x;
+                        const mergedHeight = (endCell.y + endCell.height) - startCell.y;
+                        
+                        // 배경색
+                        ctx.fillStyle = CONSTANTS.COLORS.SELECTED_CELL;
+                        ctx.fillRect(mergedX, mergedY, mergedWidth, mergedHeight);
+                        
+                        // 테두리
+                        ctx.strokeStyle = CONSTANTS.COLORS.SELECTED_CELL_BORDER;
+                        ctx.lineWidth = 3;
+                        ctx.strokeRect(mergedX, mergedY, mergedWidth, mergedHeight);
+                    }
+                }
+            } else {
+                // 일반 셀 - 개별 처리
+                // 배경색
+                ctx.fillStyle = CONSTANTS.COLORS.SELECTED_CELL;
+                ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
+                
+                // 테두리
+                ctx.strokeStyle = CONSTANTS.COLORS.SELECTED_CELL_BORDER;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(cell.x, cell.y, cell.width, cell.height);
+            }
+        });
+    },
+    
+    // 병합된 셀 그리기
+    drawMergedCells() {
+        state.cell.merged.forEach(group => {
+            // 병합 영역의 좌표 계산
+            const startCell = state.table.cells.find(c => c.row === group.startRow && c.col === group.startCol);
+            const endCell = state.table.cells.find(c => c.row === group.endRow && c.col === group.endCol);
+            
+            if (startCell && endCell) {
+                const mergedX = startCell.x;
+                const mergedY = startCell.y;
+                const mergedWidth = (endCell.x + endCell.width) - startCell.x;
+                const mergedHeight = (endCell.y + endCell.height) - startCell.y;
+                
+                // 배경색만 표시 (매우 옅게)
+                ctx.fillStyle = CONSTANTS.COLORS.MERGED_CELL;
+                ctx.fillRect(mergedX, mergedY, mergedWidth, mergedHeight);
+            }
+        });
     },
     
     // 리사이징 핸들 그리기
@@ -278,7 +411,19 @@ const renderer = {
         state.drawing.texts.forEach(item => {
             ctx.font = `${item.fontSize}px Arial`;
             ctx.fillStyle = item.color;
-            ctx.fillText(item.text, item.x, item.y);
+            
+            // 병합된 셀의 텍스트인지 확인
+            if (item.isInTable && cellManager.isCellMerged(item.cellRow, item.cellCol)) {
+                // 병합된 셀 텍스트는 중앙 정렬
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(item.text, item.x, item.y);
+                ctx.textAlign = 'left';  // 기본값으로 복원
+                ctx.textBaseline = 'alphabetic';  // 기본값으로 복원
+            } else {
+                // 일반 텍스트
+                ctx.fillText(item.text, item.x, item.y);
+            }
         });
     }
 };
@@ -454,6 +599,231 @@ const tableManager = {
 };
 
 // ============================================================================
+// 셀 관리
+// ============================================================================
+const cellManager = {
+    // 셀 선택
+    selectCell(row, col, isMultiSelect = false) {
+        // 병합된 셀인지 확인
+        const mergedGroup = this.getMergedGroup(row, col);
+        
+        if (mergedGroup) {
+            // 병합된 셀이면 전체 그룹을 선택/해제
+            if (!isMultiSelect) {
+                state.cell.selected = [];
+            }
+            
+            // 이미 병합 그룹의 모든 셀이 선택되어 있는지 확인
+            const allSelected = mergedGroup.cells.every(cell => 
+                state.cell.selected.some(s => s.row === cell.row && s.col === cell.col)
+            );
+            
+            if (allSelected) {
+                // 모두 선택되어 있으면 전체 해제
+                mergedGroup.cells.forEach(cell => {
+                    const index = state.cell.selected.findIndex(s => s.row === cell.row && s.col === cell.col);
+                    if (index >= 0) {
+                        state.cell.selected.splice(index, 1);
+                    }
+                });
+            } else {
+                // 하나라도 선택 안 되어 있으면 전체 선택
+                mergedGroup.cells.forEach(cell => {
+                    if (!state.cell.selected.some(s => s.row === cell.row && s.col === cell.col)) {
+                        state.cell.selected.push({ row: cell.row, col: cell.col });
+                    }
+                });
+            }
+        } else {
+            // 일반 셀
+            if (!isMultiSelect) {
+                state.cell.selected = [];
+            }
+            
+            const existingIndex = state.cell.selected.findIndex(c => c.row === row && c.col === col);
+            
+            if (existingIndex >= 0) {
+                // 이미 선택된 셀이면 선택 해제
+                state.cell.selected.splice(existingIndex, 1);
+            } else {
+                // 새로 선택
+                state.cell.selected.push({ row, col });
+            }
+        }
+        
+        uiController.updateCellButtons();
+        renderer.redraw();
+    },
+    
+    // 모든 셀 선택 해제
+    clearSelection() {
+        state.cell.selected = [];
+        uiController.updateCellButtons();
+        renderer.redraw();
+    },
+    
+    // 선택된 셀들이 병합 가능한지 확인
+    canMergeCells() {
+        if (state.cell.selected.length < 2) return false;
+        
+        // 선택된 셀들이 직사각형을 이루는지 확인
+        const rows = state.cell.selected.map(c => c.row);
+        const cols = state.cell.selected.map(c => c.col);
+        
+        const minRow = Math.min(...rows);
+        const maxRow = Math.max(...rows);
+        const minCol = Math.min(...cols);
+        const maxCol = Math.max(...cols);
+        
+        const expectedCount = (maxRow - minRow + 1) * (maxCol - minCol + 1);
+        
+        if (state.cell.selected.length !== expectedCount) return false;
+        
+        // 모든 필요한 셀이 선택되어 있는지 확인
+        for (let r = minRow; r <= maxRow; r++) {
+            for (let c = minCol; c <= maxCol; c++) {
+                if (!state.cell.selected.some(cell => cell.row === r && cell.col === c)) {
+                    return false;
+                }
+            }
+        }
+        
+        // 이미 병합된 셀이 포함되어 있는지 확인
+        for (const selected of state.cell.selected) {
+            if (this.isCellMerged(selected.row, selected.col)) {
+                return false;
+            }
+        }
+        
+        return true;
+    },
+    
+    // 셀 병합
+    mergeCells() {
+        if (!this.canMergeCells()) {
+            alert('선택된 셀들을 병합할 수 없습니다.\n- 2개 이상의 셀을 선택하세요\n- 직사각형 영역을 선택하세요\n- 이미 병합된 셀은 포함할 수 없습니다');
+            return;
+        }
+        
+        const rows = state.cell.selected.map(c => c.row);
+        const cols = state.cell.selected.map(c => c.col);
+        
+        const minRow = Math.min(...rows);
+        const maxRow = Math.max(...rows);
+        const minCol = Math.min(...cols);
+        const maxCol = Math.max(...cols);
+        
+        // 병합된 셀 그룹 생성
+        const mergedGroup = {
+            cells: [...state.cell.selected],
+            startRow: minRow,
+            startCol: minCol,
+            endRow: maxRow,
+            endCol: maxCol
+        };
+        
+        state.cell.merged.push(mergedGroup);
+        state.cell.selected = [];
+        
+        uiController.updateCellButtons();
+        renderer.redraw();
+        uiController.updateStatus(`셀 병합 완료 (${minRow},${minCol}) ~ (${maxRow},${maxCol})`);
+    },
+    
+    // 선택된 셀들 분할
+    splitCells() {
+        const toSplit = [];
+        
+        // 선택된 셀들 중 병합된 셀 찾기
+        for (const selected of state.cell.selected) {
+            const mergedIndex = state.cell.merged.findIndex(group =>
+                group.cells.some(c => c.row === selected.row && c.col === selected.col)
+            );
+            
+            if (mergedIndex >= 0 && !toSplit.includes(mergedIndex)) {
+                toSplit.push(mergedIndex);
+            }
+        }
+        
+        if (toSplit.length === 0) {
+            alert('분할할 병합된 셀이 선택되지 않았습니다.');
+            return;
+        }
+        
+        // 역순으로 제거 (인덱스 변경 방지)
+        toSplit.sort((a, b) => b - a);
+        for (const index of toSplit) {
+            state.cell.merged.splice(index, 1);
+        }
+        
+        state.cell.selected = [];
+        uiController.updateCellButtons();
+        renderer.redraw();
+        uiController.updateStatus(`셀 분할 완료 (${toSplit.length}개 그룹)`);
+    },
+    
+    // 셀이 병합되어 있는지 확인
+    isCellMerged(row, col) {
+        return state.cell.merged.some(group =>
+            group.cells.some(c => c.row === row && c.col === col)
+        );
+    },
+    
+    // 병합된 셀 그룹 찾기
+    getMergedGroup(row, col) {
+        return state.cell.merged.find(group =>
+            group.cells.some(c => c.row === row && c.col === col)
+        );
+    },
+    
+    // 셀이 병합 그룹의 시작 셀인지 확인
+    isMergeStart(row, col) {
+        const group = this.getMergedGroup(row, col);
+        return group && group.startRow === row && group.startCol === col;
+    },
+    
+    // 세로선이 병합된 셀 내부 경계인지 확인
+    isVerticalLineInsideMerge(colIndex, row) {
+        // colIndex 왼쪽과 오른쪽 셀이 같은 병합 그룹에 속하는지 확인
+        if (colIndex === 0 || colIndex >= state.table.cols) return false;
+        
+        const leftCell = { row, col: colIndex - 1 };
+        const rightCell = { row, col: colIndex };
+        
+        for (const group of state.cell.merged) {
+            const leftInGroup = group.cells.some(c => c.row === leftCell.row && c.col === leftCell.col);
+            const rightInGroup = group.cells.some(c => c.row === rightCell.row && c.col === rightCell.col);
+            
+            if (leftInGroup && rightInGroup) {
+                return true;
+            }
+        }
+        
+        return false;
+    },
+    
+    // 가로선이 병합된 셀 내부 경계인지 확인
+    isHorizontalLineInsideMerge(rowIndex, col) {
+        // rowIndex 위와 아래 셀이 같은 병합 그룹에 속하는지 확인
+        if (rowIndex === 0 || rowIndex >= state.table.rows) return false;
+        
+        const topCell = { row: rowIndex - 1, col };
+        const bottomCell = { row: rowIndex, col };
+        
+        for (const group of state.cell.merged) {
+            const topInGroup = group.cells.some(c => c.row === topCell.row && c.col === topCell.col);
+            const bottomInGroup = group.cells.some(c => c.row === bottomCell.row && c.col === bottomCell.col);
+            
+            if (topInGroup && bottomInGroup) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+};
+
+// ============================================================================
 // 그리기 관리
 // ============================================================================
 const drawingManager = {
@@ -484,19 +854,67 @@ const drawingManager = {
     // 텍스트 추가
     addText(x, y, text) {
         const cell = tableManager.findCell(x, y);
-        const textItem = {
-            x, y, text,
-            fontSize: state.settings.fontSize,
-            color: state.settings.color,
-            isInTable: !!cell,
-            cellRow: cell?.row ?? null,
-            cellCol: cell?.col ?? null
-        };
-        
-        state.drawing.texts.push(textItem);
         
         if (cell) {
-            cell.text = text;
+            // 병합된 셀인지 확인
+            const mergedGroup = cellManager.getMergedGroup(cell.row, cell.col);
+            
+            if (mergedGroup) {
+                // 병합된 셀이면 병합 영역의 중앙에 텍스트 표시
+                const startCell = state.table.cells.find(c => 
+                    c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+                );
+                const endCell = state.table.cells.find(c => 
+                    c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+                );
+                
+                if (startCell && endCell) {
+                    // 병합된 전체 영역의 중앙 계산
+                    const mergedWidth = (endCell.x + endCell.width) - startCell.x;
+                    const mergedHeight = (endCell.y + endCell.height) - startCell.y;
+                    const mergedX = startCell.x + mergedWidth / 2;
+                    const mergedY = startCell.y + mergedHeight / 2 + state.settings.fontSize / 3;
+                    
+                    const textItem = {
+                        x: mergedX,
+                        y: mergedY,
+                        text,
+                        fontSize: state.settings.fontSize,
+                        color: state.settings.color,
+                        isInTable: true,
+                        cellRow: mergedGroup.startRow,
+                        cellCol: mergedGroup.startCol
+                    };
+                    
+                    state.drawing.texts.push(textItem);
+                    startCell.text = text;
+                }
+            } else {
+                // 일반 셀
+                const textItem = {
+                    x, y, text,
+                    fontSize: state.settings.fontSize,
+                    color: state.settings.color,
+                    isInTable: true,
+                    cellRow: cell.row,
+                    cellCol: cell.col
+                };
+                
+                state.drawing.texts.push(textItem);
+                cell.text = text;
+            }
+        } else {
+            // 표 밖
+            const textItem = {
+                x, y, text,
+                fontSize: state.settings.fontSize,
+                color: state.settings.color,
+                isInTable: false,
+                cellRow: null,
+                cellCol: null
+            };
+            
+            state.drawing.texts.push(textItem);
         }
     }
 };
@@ -542,7 +960,18 @@ const eventHandlers = {
                 uiController.updateStatus(`표 선택됨: ${state.table.rows}x${state.table.cols}`);
             }
             
-            if (state.currentMode !== MODES.TEXT && state.tableControl.isFocused) {
+            // Ctrl 키 + 클릭: 셀 선택
+            if (e.ctrlKey || e.metaKey) {
+                const cell = tableManager.findCell(x, y);
+                if (cell) {
+                    const isMultiSelect = e.shiftKey;
+                    cellManager.selectCell(cell.row, cell.col, isMultiSelect);
+                    uiController.updateStatus(`셀 선택: (${cell.row}, ${cell.col}) - ${state.cell.selected.length}개 선택됨`);
+                }
+                return;
+            }
+            
+            if (state.currentMode !== MODES.TEXT && state.tableControl.isFocused && !e.ctrlKey && !e.metaKey) {
                 state.tableControl.isMoving = true;
                 state.tableControl.moveStartX = x;
                 state.tableControl.moveStartY = y;
@@ -561,6 +990,9 @@ const eventHandlers = {
                 state.line.selected = null;
                 uiController.updateSelectedLineUI();
                 renderer.redraw();
+            }
+            if (state.cell.selected.length > 0) {
+                cellManager.clearSelection();
             }
         }
         
@@ -920,6 +1352,23 @@ const uiController = {
     updateActiveButton(button) {
         document.querySelectorAll('.btn-tool').forEach(btn => btn.classList.remove('active'));
         button.classList.add('active');
+    },
+    
+    updateCellButtons() {
+        const canMerge = cellManager.canMergeCells();
+        const hasMergedSelected = state.cell.selected.some(selected => 
+            cellManager.isCellMerged(selected.row, selected.col)
+        );
+        
+        if (elements.buttons.mergeCells) {
+            elements.buttons.mergeCells.disabled = !canMerge;
+            elements.buttons.mergeCells.style.opacity = canMerge ? '1' : '0.5';
+        }
+        
+        if (elements.buttons.splitCells) {
+            elements.buttons.splitCells.disabled = !hasMergedSelected;
+            elements.buttons.splitCells.style.opacity = hasMergedSelected ? '1' : '0.5';
+        }
     }
 };
 
@@ -1037,13 +1486,28 @@ function initialize() {
         state.line.selected = null;
         state.line.thicknesses = { rows: {}, cols: {} };
         state.line.colors = { rows: {}, cols: {} };
+        state.cell.selected = [];
+        state.cell.merged = [];
         uiController.updateSelectedLineUI();
+        uiController.updateCellButtons();
         renderer.clear();
         uiController.updateStatus('준비 완료');
     });
     
     elements.buttons.exportExcel.addEventListener('click', () => api.exportToExcel());
     elements.buttons.exportPdf.addEventListener('click', () => api.exportToPdf());
+    
+    // 셀 병합/분할 버튼 이벤트
+    if (elements.buttons.mergeCells) {
+        elements.buttons.mergeCells.addEventListener('click', () => cellManager.mergeCells());
+    }
+    
+    if (elements.buttons.splitCells) {
+        elements.buttons.splitCells.addEventListener('click', () => cellManager.splitCells());
+    }
+    
+    // 초기 버튼 상태 업데이트
+    uiController.updateCellButtons();
     
     // 모드 전환
     elements.buttons.createTableMode.addEventListener('click', function() {

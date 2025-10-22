@@ -13,6 +13,11 @@ Canvas에서 표를 그리고 텍스트를 작성한 후, Excel 및 PDF 파일�
 - **경계선 스타일 편집**: 
   - Shift + 클릭으로 경계선 선택
   - 선택된 경계선의 두께와 색상 조절 가능
+- **셀 병합/분할** (NEW! ⭐):
+  - Ctrl + 클릭: 개별 셀 선택
+  - Ctrl + Shift + 클릭: 다중 셀 선택
+  - 선택된 셀들을 하나로 병합
+  - 병합된 셀을 다시 분할
 
 ### 그리기 도구
 - **텍스트 입력**: 원하는 위치를 클릭하여 텍스트 입력
@@ -99,6 +104,23 @@ chmod +x start-frontend.sh
   1. Shift 키를 누른 상태에서 경계선을 클릭
   2. 우측 툴바에서 두께와 색상을 조절
 
+### 셀 병합/분할 (NEW! ⭐)
+1. **셀 선택**:
+   - Ctrl (또는 ⌘) + 클릭: 단일 셀 선택/해제
+   - Ctrl + Shift + 클릭: 여러 셀을 연속으로 선택
+   - 선택된 셀은 파란색으로 하이라이트됩니다
+
+2. **셀 병합**:
+   - 2개 이상의 셀을 선택합니다
+   - 선택된 셀들이 직사각형 영역을 이루어야 합니다
+   - "🔗 셀 병합" 버튼이 활성화되면 클릭합니다
+   - 병합된 셀은 녹색 테두리로 표시됩니다
+
+3. **셀 분할**:
+   - 병합된 셀의 아무 셀이나 선택합니다
+   - "✂️ 셀 분할" 버튼이 활성화되면 클릭합니다
+   - 셀이 원래 상태로 복원됩니다
+
 ### 텍스트 및 그리기
 1. 원하는 도구를 선택합니다 (✏️ 텍스트, 🖊️ 그리기, 🧹 지우개)
 2. Canvas에서 클릭하거나 드래그합니다
@@ -129,6 +151,7 @@ state = {
     table,
     tableControl,
     line,
+    cell,          // NEW! 셀 선택 및 병합 상태
     drawing,
     settings
 }
@@ -158,6 +181,17 @@ tableManager = {
     getTableLine()
 }
 
+// 셀 관리 (NEW!)
+cellManager = {
+    selectCell(),
+    clearSelection(),
+    canMergeCells(),
+    mergeCells(),
+    splitCells(),
+    isCellMerged(),
+    getMergedGroup()
+}
+
 // 그리기 관리
 drawingManager = {
     startPath(),
@@ -178,7 +212,8 @@ eventHandlers = {
 uiController = {
     updateStatus(),
     updateCursor(),
-    updateSelectedLineUI()
+    updateSelectedLineUI(),
+    updateCellButtons()  // NEW!
 }
 
 // API 통신
@@ -262,8 +297,10 @@ Response: "서버가 정상 작동 중입니다."
 ## 단축키
 
 - **Shift + 클릭**: 경계선 선택 또는 크기 조절
+- **Ctrl (⌘) + 클릭**: 셀 선택/해제
+- **Ctrl + Shift + 클릭**: 다중 셀 선택
 - **클릭**: 표 포커스
-- **클릭 (표 외부)**: 포커스 해제
+- **클릭 (표 외부)**: 포커스 해제 및 셀 선택 해제
 
 ## 브라우저 호환성
 
