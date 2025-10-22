@@ -33,6 +33,7 @@ const CONSTANTS = {
 };
 
 const MODES = {
+    NONE: 'none',
     TEXT: 'text',
     DRAW: 'draw',
     ERASE: 'erase',
@@ -45,29 +46,31 @@ const MODES = {
 const elements = {
     canvas: document.getElementById('canvas'),
     status: document.getElementById('status'),
-    inputs: {
-        rows: document.getElementById('rows'),
-        cols: document.getElementById('cols'),
-        lineWidth: document.getElementById('lineWidth'),
-        color: document.getElementById('color'),
-        fontSize: document.getElementById('fontSize'),
-        selectedLineWidth: document.getElementById('selectedLineWidth'),
-        selectedLineColor: document.getElementById('selectedLineColor')
+    contextMenu: {
+        menu: document.getElementById('contextMenu'),
+        ctxLineWidth: document.getElementById('ctxLineWidth'),
+        ctxLineColor: document.getElementById('ctxLineColor'),
+        ctxMergeCells: document.getElementById('ctxMergeCells'),
+        ctxSplitCells: document.getElementById('ctxSplitCells'),
+        ctxCreateTable: document.getElementById('ctxCreateTable'),
+        lineStyleMenu: document.getElementById('lineStyleMenu'),
+        cellMenu: document.getElementById('cellMenu')
     },
-    displays: {
-        selectedLineValue: document.getElementById('selectedLineValue'),
-        selectedLineInfo: document.getElementById('selectedLineInfo')
+    popup: {
+        overlay: document.getElementById('tablePopup'),
+        rows: document.getElementById('popupRows'),
+        cols: document.getElementById('popupCols'),
+        confirm: document.getElementById('popupConfirm'),
+        cancel: document.getElementById('popupCancel')
     },
-    buttons: {
-        createTableMode: document.getElementById('createTableMode'),
-        textMode: document.getElementById('textMode'),
-        drawMode: document.getElementById('drawMode'),
-        eraseMode: document.getElementById('eraseMode'),
-        mergeCells: document.getElementById('mergeCells'),
-        splitCells: document.getElementById('splitCells'),
-        clearCanvas: document.getElementById('clearCanvas'),
-        exportExcel: document.getElementById('exportExcel'),
-        exportPdf: document.getElementById('exportPdf')
+    cellFormatPopup: {
+        overlay: document.getElementById('cellFormatPopup'),
+        paddingTop: document.getElementById('paddingTop'),
+        paddingRight: document.getElementById('paddingRight'),
+        paddingBottom: document.getElementById('paddingBottom'),
+        paddingLeft: document.getElementById('paddingLeft'),
+        confirm: document.getElementById('cellFormatConfirm'),
+        cancel: document.getElementById('cellFormatCancel')
     }
 };
 
@@ -82,7 +85,7 @@ elements.canvas.height = CONSTANTS.CANVAS.HEIGHT;
 // ============================================================================
 const state = {
     // 모드 및 드로잉 상태
-    currentMode: MODES.TEXT,
+    currentMode: MODES.NONE,
     isDrawing: false,
     
     // 표 데이터
@@ -139,7 +142,29 @@ const state = {
     settings: {
         lineWidth: CONSTANTS.DRAWING.DEFAULT_LINE_WIDTH,
         color: CONSTANTS.COLORS.DEFAULT_LINE,
-        fontSize: CONSTANTS.DRAWING.DEFAULT_FONT_SIZE
+        fontSize: CONSTANTS.DRAWING.DEFAULT_FONT_SIZE,
+        eraserSize: 30  // 기본 지우개 크기 (3배)
+    },
+    
+    // 셀 편집 상태
+    cellEdit: {
+        isEditing: false,
+        row: null,
+        col: null,
+        text: '',
+        cursorPosition: 0,
+        cursorVisible: true,
+        cursorInterval: null
+    },
+    
+    // 셀 서식
+    cellFormat: {
+        paddingTop: 5,
+        paddingRight: 5,
+        paddingBottom: 5,
+        paddingLeft: 5,
+        horizontalAlign: 'left',  // left, center, right
+        verticalAlign: 'top'      // top, middle, bottom
     }
 };
 
@@ -159,19 +184,30 @@ const utils = {
     },
     
     // 경계선 스타일 가져오기
-    getLineStyle(type, index, isHovered, isSelected) {
+    getLineStyle(type, index, isHovered, isSelected, forExport = false) {
         const key = type === 'row' ? 'rows' : 'cols';
         const customThickness = state.line.thicknesses[key][index];
         const customColor = state.line.colors[key][index];
         const thickness = customThickness ?? state.settings.lineWidth;
         const color = customColor ?? state.settings.color;
         
+        // 두께가 0일 때
+        if (thickness === 0) {
+            if (forExport) {
+                // 출력 시에는 완전히 투명하게
+                return { color: 'transparent', thickness: 0.1, isDashed: false };
+            } else {
+                // 작업 중에는 흐린 회색 점선으로 표시
+                return { color: '#cccccc', thickness: 1, isDashed: true };
+            }
+        }
+        
         if (isSelected) {
-            return { color: CONSTANTS.COLORS.PRIMARY, thickness: thickness + 3 };
+            return { color: CONSTANTS.COLORS.PRIMARY, thickness: thickness + 3, isDashed: false };
         } else if (isHovered) {
-            return { color: CONSTANTS.COLORS.PRIMARY, thickness: thickness + 2 };
+            return { color: CONSTANTS.COLORS.PRIMARY, thickness: thickness + 2, isDashed: false };
         } else {
-            return { color, thickness };
+            return { color, thickness, isDashed: false };
         }
     }
 };
@@ -187,11 +223,14 @@ const renderer = {
     },
     
     // 전체 다시 그리기
-    redraw() {
+    redraw(forExport = false) {
         this.clear();
         this.drawPaths();
-        this.drawTable();
+        this.drawTable(forExport);
         this.drawTexts();
+        if (!forExport) {
+            this.drawEditingCell();
+        }
     },
     
     // 저장된 그리기 경로 그리기
@@ -216,7 +255,7 @@ const renderer = {
     },
     
     // 표 그리기
-    drawTable() {
+    drawTable(forExport = false) {
         if (state.table.width === 0) return;
         
         const { x, y, width, height, rows, cols, colWidths, rowHeights } = state.table;
@@ -224,12 +263,13 @@ const renderer = {
         // 세로선 (병합된 셀 내부 경계는 제외)
         let currentX = x;
         for (let i = 0; i <= cols; i++) {
-            const isHovered = state.line.hovered?.type === 'col' && state.line.hovered.index === i;
-            const isSelected = state.line.selected?.type === 'col' && state.line.selected.index === i;
-            const style = utils.getLineStyle('col', i, isHovered, isSelected);
+            const isHovered = !forExport && state.line.hovered?.type === 'col' && state.line.hovered.index === i;
+            const isSelected = !forExport && state.line.selected?.type === 'col' && state.line.selected.index === i;
+            const style = utils.getLineStyle('col', i, isHovered, isSelected, forExport);
             
             ctx.strokeStyle = style.color;
             ctx.lineWidth = style.thickness;
+            ctx.setLineDash(style.isDashed ? [5, 5] : []); // 점선 패턴 설정
             
             // 외곽선 (첫 번째 또는 마지막 선)은 항상 전체 그리기
             if (i === 0 || i === cols) {
@@ -257,16 +297,18 @@ const renderer = {
             
             if (i < cols) currentX += colWidths[i];
         }
+        ctx.setLineDash([]); // 점선 패턴 초기화
         
         // 가로선 (병합된 셀 내부 경계는 제외)
         let currentY = y;
         for (let i = 0; i <= rows; i++) {
-            const isHovered = state.line.hovered?.type === 'row' && state.line.hovered.index === i;
-            const isSelected = state.line.selected?.type === 'row' && state.line.selected.index === i;
-            const style = utils.getLineStyle('row', i, isHovered, isSelected);
+            const isHovered = !forExport && state.line.hovered?.type === 'row' && state.line.hovered.index === i;
+            const isSelected = !forExport && state.line.selected?.type === 'row' && state.line.selected.index === i;
+            const style = utils.getLineStyle('row', i, isHovered, isSelected, forExport);
             
             ctx.strokeStyle = style.color;
             ctx.lineWidth = style.thickness;
+            ctx.setLineDash(style.isDashed ? [5, 5] : []); // 점선 패턴 설정
             
             // 외곽선 (첫 번째 또는 마지막 선)은 항상 전체 그리기
             if (i === 0 || i === rows) {
@@ -294,16 +336,20 @@ const renderer = {
             
             if (i < rows) currentY += rowHeights[i];
         }
+        ctx.setLineDash([]); // 점선 패턴 초기화
         
-        // 선택된 셀 하이라이트
-        this.drawSelectedCells();
-        
-        // 병합된 셀 하이라이트
-        this.drawMergedCells();
-        
-        // 리사이징 핸들 (포커스 시)
-        if (state.tableControl.isFocused) {
-            this.drawResizeHandles();
+        // 출력 시에는 하이라이트와 핸들을 그리지 않음
+        if (!forExport) {
+            // 선택된 셀 하이라이트
+            this.drawSelectedCells();
+            
+            // 병합된 셀 하이라이트
+            this.drawMergedCells();
+            
+            // 리사이징 핸들 (포커스 시)
+            if (state.tableControl.isFocused) {
+                this.drawResizeHandles();
+            }
         }
     },
     
@@ -409,22 +455,186 @@ const renderer = {
     // 텍스트 그리기
     drawTexts() {
         state.drawing.texts.forEach(item => {
+            // 편집 중인 셀은 건너뛰기
+            if (state.cellEdit.isEditing && 
+                item.cellRow === state.cellEdit.row && 
+                item.cellCol === state.cellEdit.col) {
+                return;
+            }
+            
             ctx.font = `${item.fontSize}px Arial`;
             ctx.fillStyle = item.color;
             
-            // 병합된 셀의 텍스트인지 확인
-            if (item.isInTable && cellManager.isCellMerged(item.cellRow, item.cellCol)) {
-                // 병합된 셀 텍스트는 중앙 정렬
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(item.text, item.x, item.y);
-                ctx.textAlign = 'left';  // 기본값으로 복원
-                ctx.textBaseline = 'alphabetic';  // 기본값으로 복원
+            const lines = item.text.split('\n');
+            const lineHeight = item.fontSize * 1.4;
+            
+            // 테이블 내부 텍스트는 정렬 적용
+            if (item.isInTable) {
+                // 셀 정보 가져오기
+                let cell = state.table.cells.find(c => c.row === item.cellRow && c.col === item.cellCol);
+                if (!cell) {
+                    return;
+                }
+                
+                // 병합된 셀인 경우 전체 영역 계산
+                const mergedGroup = cellManager.getMergedGroup(item.cellRow, item.cellCol);
+                let cellX = cell.x;
+                let cellY = cell.y;
+                let cellWidth = cell.width;
+                let cellHeight = cell.height;
+                
+                if (mergedGroup) {
+                    const startCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+                    );
+                    const endCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+                    );
+                    if (startCell && endCell) {
+                        cellX = startCell.x;
+                        cellY = startCell.y;
+                        cellWidth = (endCell.x + endCell.width) - startCell.x;
+                        cellHeight = (endCell.y + endCell.height) - startCell.y;
+                    }
+                }
+                
+                // 패딩 적용
+                const padding = state.cellFormat;
+                const contentX = cellX + padding.paddingLeft;
+                const contentY = cellY + padding.paddingTop;
+                const contentWidth = cellWidth - padding.paddingLeft - padding.paddingRight;
+                const contentHeight = cellHeight - padding.paddingTop - padding.paddingBottom;
+                
+                // 가로 정렬 설정
+                if (padding.horizontalAlign === 'left') {
+                    ctx.textAlign = 'left';
+                } else if (padding.horizontalAlign === 'center') {
+                    ctx.textAlign = 'center';
+                } else if (padding.horizontalAlign === 'right') {
+                    ctx.textAlign = 'right';
+                }
+                
+                // 세로 정렬 설정
+                let textX, textY;
+                const totalTextHeight = lines.length * lineHeight;
+                
+                // 가로 정렬에 따른 X 위치
+                if (padding.horizontalAlign === 'left') {
+                    textX = contentX;
+                } else if (padding.horizontalAlign === 'center') {
+                    textX = contentX + contentWidth / 2;
+                } else { // right
+                    textX = contentX + contentWidth;
+                }
+                
+                // 세로 정렬에 따른 Y 위치 (첫 줄 기준)
+                if (padding.verticalAlign === 'top') {
+                    textY = contentY + lineHeight * 0.8; // 상단 기준
+                } else if (padding.verticalAlign === 'middle') {
+                    textY = contentY + (contentHeight - totalTextHeight) / 2 + lineHeight * 0.8;
+                } else { // bottom
+                    textY = contentY + contentHeight - totalTextHeight + lineHeight * 0.8;
+                }
+                
+                // 각 줄 그리기
+                lines.forEach((line, index) => {
+                    ctx.fillText(line, textX, textY + index * lineHeight);
+                });
+                
+                // 기본값으로 복원
+                ctx.textAlign = 'left';
             } else {
-                // 일반 텍스트
-                ctx.fillText(item.text, item.x, item.y);
+                // 일반 텍스트 (테이블 외부)
+                lines.forEach((line, index) => {
+                    ctx.fillText(line, item.x, item.y + index * lineHeight);
+                });
             }
         });
+    },
+    
+    // 편집 중인 셀 그리기
+    drawEditingCell() {
+        if (!state.cellEdit.isEditing) return;
+        
+        const cell = state.table.cells.find(c => 
+            c.row === state.cellEdit.row && c.col === state.cellEdit.col
+        );
+        if (!cell) return;
+        
+        // 병합된 셀인 경우 전체 영역 계산
+        const mergedGroup = cellManager.getMergedGroup(state.cellEdit.row, state.cellEdit.col);
+        let cellX, cellY, cellWidth, cellHeight;
+        
+        if (mergedGroup) {
+            const startCell = state.table.cells.find(c => 
+                c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+            );
+            const endCell = state.table.cells.find(c => 
+                c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+            );
+            
+            if (startCell && endCell) {
+                cellX = startCell.x;
+                cellY = startCell.y;
+                cellWidth = (endCell.x + endCell.width) - startCell.x;
+                cellHeight = (endCell.y + endCell.height) - startCell.y;
+            }
+        } else {
+            cellX = cell.x;
+            cellY = cell.y;
+            cellWidth = cell.width;
+            cellHeight = cell.height;
+        }
+        
+        // 셀 하이라이트
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+        
+        ctx.strokeStyle = CONSTANTS.COLORS.PRIMARY;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cellX, cellY, cellWidth, cellHeight);
+        
+        // 텍스트 그리기
+        const padding = state.cellFormat;
+        const textX = cellX + padding.paddingLeft;
+        const textY = cellY + padding.paddingTop + state.settings.fontSize;
+        
+        ctx.font = `${state.settings.fontSize}px Arial`;
+        ctx.fillStyle = state.settings.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        
+        const lines = state.cellEdit.text.split('\n');
+        const lineHeight = state.settings.fontSize * 1.4;
+        
+        lines.forEach((line, index) => {
+            ctx.fillText(line, textX, textY + index * lineHeight);
+        });
+        
+        // 커서 그리기
+        if (state.cellEdit.cursorVisible) {
+            // 커서 위치까지의 텍스트 길이 계산
+            const textBeforeCursor = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
+            const lastNewlineIndex = textBeforeCursor.lastIndexOf('\n');
+            
+            let currentLine = 0;
+            let textInCurrentLine = textBeforeCursor;
+            
+            if (lastNewlineIndex !== -1) {
+                currentLine = textBeforeCursor.split('\n').length - 1;
+                textInCurrentLine = textBeforeCursor.substring(lastNewlineIndex + 1);
+            }
+            
+            const cursorX = textX + ctx.measureText(textInCurrentLine).width;
+            const cursorY = textY + currentLine * lineHeight - state.settings.fontSize;
+            
+            ctx.strokeStyle = state.settings.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cursorX, cursorY);
+            ctx.lineTo(cursorX, cursorY + state.settings.fontSize + 2);
+            ctx.stroke();
+        }
     }
 };
 
@@ -444,8 +654,8 @@ const tableManager = {
     
     // 표 생성/업데이트
     update(x, y, width, height, keepSizes = false) {
-        const rows = parseInt(elements.inputs.rows.value);
-        const cols = parseInt(elements.inputs.cols.value);
+        const rows = state.table.rows;
+        const cols = state.table.cols;
         
         let colWidths, rowHeights;
         
@@ -595,6 +805,189 @@ const tableManager = {
         }
         
         return null;
+    }
+};
+
+// ============================================================================
+// 셀 편집 관리
+// ============================================================================
+const cellEditManager = {
+    startEdit(row, col) {
+        // 이미 편집 중이면 완료 처리
+        if (state.cellEdit.isEditing) {
+            this.finishEdit();
+        }
+        
+        const cell = state.table.cells.find(c => c.row === row && c.col === col);
+        if (!cell) return;
+        
+        // 기존 텍스트 가져오기
+        const existingText = cell.text || '';
+        
+        state.cellEdit.isEditing = true;
+        state.cellEdit.row = row;
+        state.cellEdit.col = col;
+        state.cellEdit.text = existingText;
+        state.cellEdit.cursorPosition = existingText.length;
+        state.cellEdit.cursorVisible = true;
+        
+        // 커서 깜박임 시작
+        if (state.cellEdit.cursorInterval) {
+            clearInterval(state.cellEdit.cursorInterval);
+        }
+        state.cellEdit.cursorInterval = setInterval(() => {
+            state.cellEdit.cursorVisible = !state.cellEdit.cursorVisible;
+            renderer.redraw();
+        }, 500);
+        
+        renderer.redraw();
+    },
+    
+    finishEdit() {
+        if (!state.cellEdit.isEditing) return;
+        
+        // 커서 깜박임 중지
+        if (state.cellEdit.cursorInterval) {
+            clearInterval(state.cellEdit.cursorInterval);
+            state.cellEdit.cursorInterval = null;
+        }
+        
+        const text = state.cellEdit.text;
+        const row = state.cellEdit.row;
+        const col = state.cellEdit.col;
+        
+        const cell = state.table.cells.find(c => c.row === row && c.col === col);
+        if (cell) {
+            cell.text = text;
+            
+            // 기존 텍스트 제거 (같은 셀에 있던 것)
+            state.drawing.texts = state.drawing.texts.filter(t => 
+                !(t.cellRow === row && t.cellCol === col)
+            );
+            
+            // 텍스트가 있으면 추가
+            if (text) {
+                const mergedGroup = cellManager.getMergedGroup(row, col);
+                let textX, textY;
+                
+                if (mergedGroup) {
+                    // 병합된 셀: 중앙 위치
+                    const startCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+                    );
+                    const endCell = state.table.cells.find(c => 
+                        c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+                    );
+                    
+                    if (startCell && endCell) {
+                        const mergedWidth = (endCell.x + endCell.width) - startCell.x;
+                        const mergedHeight = (endCell.y + endCell.height) - startCell.y;
+                        textX = startCell.x + mergedWidth / 2;
+                        textY = startCell.y + mergedHeight / 2 + state.settings.fontSize / 3;
+                    }
+                } else {
+                    // 일반 셀: 좌측 상단 (패딩 적용)
+                    textX = cell.x + state.cellFormat.paddingLeft;
+                    textY = cell.y + state.cellFormat.paddingTop + state.settings.fontSize;
+                }
+                
+                if (textX !== undefined) {
+                    state.drawing.texts.push({
+                        x: textX,
+                        y: textY,
+                        text,
+                        fontSize: state.settings.fontSize,
+                        color: state.settings.color,
+                        isInTable: true,
+                        cellRow: row,
+                        cellCol: col
+                    });
+                }
+            }
+        }
+        
+        state.cellEdit.isEditing = false;
+        state.cellEdit.row = null;
+        state.cellEdit.col = null;
+        state.cellEdit.text = '';
+        state.cellEdit.cursorPosition = 0;
+        
+        renderer.redraw();
+    },
+    
+    cancelEdit() {
+        if (!state.cellEdit.isEditing) return;
+        
+        // 커서 깜박임 중지
+        if (state.cellEdit.cursorInterval) {
+            clearInterval(state.cellEdit.cursorInterval);
+            state.cellEdit.cursorInterval = null;
+        }
+        
+        state.cellEdit.isEditing = false;
+        state.cellEdit.row = null;
+        state.cellEdit.col = null;
+        state.cellEdit.text = '';
+        state.cellEdit.cursorPosition = 0;
+        
+        renderer.redraw();
+    },
+    
+    handleKeyInput(e) {
+        if (!state.cellEdit.isEditing) return;
+        
+        const key = e.key;
+        
+        if (key === 'Escape') {
+            this.cancelEdit();
+            return;
+        }
+        
+        if (key === 'Enter') {
+            if (e.shiftKey) {
+                // Shift+Enter: 줄바꿈
+                const before = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
+                const after = state.cellEdit.text.substring(state.cellEdit.cursorPosition);
+                state.cellEdit.text = before + '\n' + after;
+                state.cellEdit.cursorPosition++;
+            } else {
+                // Enter: 완료
+                this.finishEdit();
+                return;
+            }
+        } else if (key === 'Backspace') {
+            if (state.cellEdit.cursorPosition > 0) {
+                const before = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition - 1);
+                const after = state.cellEdit.text.substring(state.cellEdit.cursorPosition);
+                state.cellEdit.text = before + after;
+                state.cellEdit.cursorPosition--;
+            }
+        } else if (key === 'Delete') {
+            const before = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
+            const after = state.cellEdit.text.substring(state.cellEdit.cursorPosition + 1);
+            state.cellEdit.text = before + after;
+        } else if (key === 'ArrowLeft') {
+            if (state.cellEdit.cursorPosition > 0) {
+                state.cellEdit.cursorPosition--;
+            }
+        } else if (key === 'ArrowRight') {
+            if (state.cellEdit.cursorPosition < state.cellEdit.text.length) {
+                state.cellEdit.cursorPosition++;
+            }
+        } else if (key === 'Home') {
+            state.cellEdit.cursorPosition = 0;
+        } else if (key === 'End') {
+            state.cellEdit.cursorPosition = state.cellEdit.text.length;
+        } else if (key.length === 1 && !e.ctrlKey && !e.metaKey) {
+            // 일반 문자 입력
+            const before = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
+            const after = state.cellEdit.text.substring(state.cellEdit.cursorPosition);
+            state.cellEdit.text = before + key + after;
+            state.cellEdit.cursorPosition++;
+        }
+        
+        state.cellEdit.cursorVisible = true;
+        renderer.redraw();
     }
 };
 
@@ -829,10 +1222,14 @@ const cellManager = {
 const drawingManager = {
     // 그리기 시작
     startPath(x, y) {
+        const lineWidth = state.currentMode === MODES.ERASE 
+            ? state.settings.eraserSize 
+            : state.settings.lineWidth;
+            
         state.drawing.currentPath = {
             points: [{ x, y }],
             color: state.settings.color,
-            lineWidth: state.settings.lineWidth,
+            lineWidth: lineWidth,
             mode: state.currentMode
         };
     },
@@ -941,6 +1338,11 @@ const eventHandlers = {
         // 경계선 체크 (Shift 키)
         const tableLine = tableManager.getTableLine(x, y);
         if (tableLine && e.shiftKey) {
+            // 셀 선택 해제 (경계선 선택과 상호 배타적)
+            if (state.cell.selected.length > 0) {
+                cellManager.clearSelection();
+            }
+            
             state.line.selected = tableLine;
             state.line.isResizing = true;
             state.line.type = tableLine.type;
@@ -960,18 +1362,31 @@ const eventHandlers = {
                 uiController.updateStatus(`표 선택됨: ${state.table.rows}x${state.table.cols}`);
             }
             
-            // Ctrl 키 + 클릭: 셀 선택
-            if (e.ctrlKey || e.metaKey) {
-                const cell = tableManager.findCell(x, y);
-                if (cell) {
-                    const isMultiSelect = e.shiftKey;
-                    cellManager.selectCell(cell.row, cell.col, isMultiSelect);
-                    uiController.updateStatus(`셀 선택: (${cell.row}, ${cell.col}) - ${state.cell.selected.length}개 선택됨`);
+            // Shift 키 + 클릭: 셀 선택 (경계선이 아닐 때만)
+            if (e.shiftKey) {
+                // 경계선인지 먼저 확인
+                const tableLine = tableManager.getTableLine(x, y);
+                if (!tableLine) {
+                    // 경계선 선택 해제 (셀 선택과 상호 배타적)
+                    if (state.line.selected) {
+                        state.line.selected = null;
+                        uiController.updateSelectedLineUI();
+                    }
+                    
+                    // 경계선이 아니면 셀 선택
+                    const cell = tableManager.findCell(x, y);
+                    if (cell) {
+                        // 이미 선택된 셀이 있으면 다중 선택 모드
+                        const isMultiSelect = state.cell.selected.length > 0;
+                        cellManager.selectCell(cell.row, cell.col, isMultiSelect);
+                        uiController.updateStatus(`셀 선택: (${cell.row}, ${cell.col}) - ${state.cell.selected.length}개 선택됨`);
+                    }
+                    return;
                 }
-                return;
             }
             
-            if (state.currentMode !== MODES.TEXT && state.tableControl.isFocused && !e.ctrlKey && !e.metaKey) {
+            // 표 이동 (TEXT 모드가 아니고, Shift 키 없을 때)
+            if (state.currentMode !== MODES.TEXT && state.tableControl.isFocused && !e.shiftKey) {
                 state.tableControl.isMoving = true;
                 state.tableControl.moveStartX = x;
                 state.tableControl.moveStartY = y;
@@ -994,6 +1409,11 @@ const eventHandlers = {
             if (state.cell.selected.length > 0) {
                 cellManager.clearSelection();
             }
+            
+            // 셀 편집 중이면 완료
+            if (state.cellEdit.isEditing) {
+                cellEditManager.finishEdit();
+            }
         }
         
         // 모드별 처리
@@ -1004,7 +1424,7 @@ const eventHandlers = {
             uiController.updateStatus('드래그하여 표 크기를 지정하세요');
         } else if (state.currentMode === MODES.TEXT) {
             this.handleTextInput(x, y);
-        } else if (!tableManager.isInside(x, y)) {
+        } else if ((state.currentMode === MODES.DRAW || state.currentMode === MODES.ERASE) && !tableManager.isInside(x, y)) {
             state.isDrawing = true;
             ctx.beginPath();
             ctx.moveTo(x, y);
@@ -1042,7 +1462,7 @@ const eventHandlers = {
         }
         
         // 자유 그리기
-        if (state.isDrawing && state.currentMode !== MODES.TEXT && state.currentMode !== MODES.CREATE_TABLE) {
+        if (state.isDrawing && (state.currentMode === MODES.DRAW || state.currentMode === MODES.ERASE)) {
             this.handleFreeDrawing(x, y);
             return;
         }
@@ -1107,6 +1527,20 @@ const eventHandlers = {
         }
         
         ctx.beginPath();
+    },
+    
+    doubleClick(e) {
+        const rect = elements.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        // 표 내부 더블클릭: 셀 편집
+        if (tableManager.isInside(x, y)) {
+            const cell = tableManager.findCell(x, y);
+            if (cell) {
+                cellEditManager.startEdit(cell.row, cell.col);
+            }
+        }
     },
     
     // 텍스트 입력 처리
@@ -1227,13 +1661,14 @@ const eventHandlers = {
         
         drawingManager.addPoint(x, y);
         
-        ctx.lineWidth = state.settings.lineWidth;
         ctx.lineCap = 'round';
         
         if (state.currentMode === MODES.DRAW) {
+            ctx.lineWidth = state.settings.lineWidth;
             ctx.globalCompositeOperation = 'source-over';
             ctx.strokeStyle = state.settings.color;
         } else if (state.currentMode === MODES.ERASE) {
+            ctx.lineWidth = state.settings.eraserSize;
             ctx.globalCompositeOperation = 'destination-out';
         }
         
@@ -1260,6 +1695,10 @@ const eventHandlers = {
             
             tableManager.update(finalX, finalY, finalWidth, finalHeight);
             state.tableControl.isFocused = true;
+            
+            // 표 생성 완료 후 기본 모드로 전환
+            state.currentMode = MODES.NONE;
+            
             renderer.redraw();
             uiController.updateStatus(`${state.table.rows}x${state.table.cols} 표가 생성되었습니다.`);
         } else {
@@ -1322,53 +1761,207 @@ const uiController = {
     },
     
     updateSelectedLineUI() {
-        const { selectedLineWidth, selectedLineColor } = elements.inputs;
-        const { selectedLineValue, selectedLineInfo } = elements.displays;
+        // 더 이상 우측 패널이 없으므로 아무것도 하지 않음
+    },
+    
+    updateContextMenuActiveMode() {
+        // 컨텍스트 메뉴에서 현재 모드 표시
+        document.querySelectorAll('#ctxTextMode, #ctxDrawMode, #eraserMenu').forEach(item => {
+            item.classList.remove('active');
+        });
         
-        if (state.line.selected) {
-            selectedLineWidth.disabled = false;
-            selectedLineColor.disabled = false;
+        // 지우개 서브메뉴 아이템들도 초기화
+        document.querySelectorAll('[id^="eraser"]').forEach(item => {
+            item.classList.remove('active');
+        });
+        
+        const modeMap = {
+            [MODES.TEXT]: 'ctxTextMode',
+            [MODES.DRAW]: 'ctxDrawMode',
+            [MODES.ERASE]: 'eraserMenu'
+        };
+        
+        const activeId = modeMap[state.currentMode];
+        if (activeId) {
+            const activeItem = document.getElementById(activeId);
+            if (activeItem) activeItem.classList.add('active');
             
-            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
-            const currentThickness = state.line.thicknesses[key][state.line.selected.index] ?? state.settings.lineWidth;
-            const selectedColor = state.line.colors[key][state.line.selected.index] ?? state.settings.color;
-            
-            selectedLineWidth.value = currentThickness;
-            selectedLineValue.textContent = currentThickness;
-            selectedLineColor.value = selectedColor;
-            selectedLineInfo.textContent = `(${state.line.selected.type === 'row' ? '행' : '열'} ${state.line.selected.index})`;
-            selectedLineInfo.style.color = CONSTANTS.COLORS.PRIMARY;
-        } else {
-            selectedLineWidth.disabled = true;
-            selectedLineColor.disabled = true;
-            selectedLineWidth.value = 2;
-            selectedLineValue.textContent = '2';
-            selectedLineColor.value = CONSTANTS.COLORS.DEFAULT_LINE;
-            selectedLineInfo.textContent = '(선택 안 됨)';
-            selectedLineInfo.style.color = '#999';
+            // 지우개 모드면 현재 크기도 표시
+            if (state.currentMode === MODES.ERASE) {
+                document.querySelectorAll('[id^="eraser"]').forEach(item => {
+                    const size = parseInt(item.dataset.size);
+                    if (size === state.settings.eraserSize) {
+                        item.classList.add('active');
+                    }
+                });
+            }
         }
     },
     
-    updateActiveButton(button) {
-        document.querySelectorAll('.btn-tool').forEach(btn => btn.classList.remove('active'));
-        button.classList.add('active');
+    updateCellButtons() {
+        // 더 이상 버튼이 없으므로 아무것도 하지 않음
+    }
+};
+
+// ============================================================================
+// 컨텍스트 메뉴 관리
+// ============================================================================
+const contextMenuManager = {
+    lastClickPosition: { x: 0, y: 0 },
+    
+    show(x, y) {
+        this.lastClickPosition = { x, y };
+        const menu = elements.contextMenu.menu;
+        
+        // 메뉴 위치 설정
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
+        menu.style.display = 'block';
+        
+        // 메뉴 항목 활성화/비활성화 업데이트
+        this.updateMenuItems();
+        
+        // 화면 밖으로 나가지 않도록 조정
+        const rect = menu.getBoundingClientRect();
+        if (rect.right > window.innerWidth) {
+            menu.style.left = `${window.innerWidth - rect.width - 10}px`;
+        }
+        if (rect.bottom > window.innerHeight) {
+            menu.style.top = `${window.innerHeight - rect.height - 10}px`;
+        }
     },
     
-    updateCellButtons() {
+    hide() {
+        elements.contextMenu.menu.style.display = 'none';
+    },
+    
+    updateMenuItems() {
+        // 선 스타일 메뉴 업데이트
+        if (state.line.selected) {
+            elements.contextMenu.lineStyleMenu.classList.remove('disabled');
+            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
+            const thickness = state.line.thicknesses[key][state.line.selected.index] ?? state.settings.lineWidth;
+            const color = state.line.colors[key][state.line.selected.index] ?? state.settings.color;
+            
+            elements.contextMenu.ctxLineWidth.value = thickness;
+            elements.contextMenu.ctxLineColor.value = color;
+        } else {
+            elements.contextMenu.lineStyleMenu.classList.add('disabled');
+        }
+        
+        // 셀 메뉴 업데이트
         const canMerge = cellManager.canMergeCells();
         const hasMergedSelected = state.cell.selected.some(selected => 
             cellManager.isCellMerged(selected.row, selected.col)
         );
+        const hasCellSelected = state.cell.selected.length > 0;
         
-        if (elements.buttons.mergeCells) {
-            elements.buttons.mergeCells.disabled = !canMerge;
-            elements.buttons.mergeCells.style.opacity = canMerge ? '1' : '0.5';
+        if (hasCellSelected || canMerge || hasMergedSelected) {
+            elements.contextMenu.cellMenu.classList.remove('disabled');
+            elements.contextMenu.cellMenu.classList.add('active');
+            
+            if (canMerge) {
+                elements.contextMenu.ctxMergeCells.classList.remove('disabled');
+            } else {
+                elements.contextMenu.ctxMergeCells.classList.add('disabled');
+            }
+            
+            if (hasMergedSelected) {
+                elements.contextMenu.ctxSplitCells.classList.remove('disabled');
+            } else {
+                elements.contextMenu.ctxSplitCells.classList.add('disabled');
+            }
+        } else {
+            elements.contextMenu.cellMenu.classList.remove('active');
+            elements.contextMenu.cellMenu.classList.add('disabled');
+        }
+    },
+    
+    showTablePopup() {
+        elements.popup.overlay.style.display = 'flex';
+        elements.popup.rows.value = 3;
+        elements.popup.cols.value = 3;
+        elements.popup.rows.focus();
+    },
+    
+    hideTablePopup() {
+        elements.popup.overlay.style.display = 'none';
+    },
+    
+    createTableFromPopup() {
+        const rows = parseInt(elements.popup.rows.value);
+        const cols = parseInt(elements.popup.cols.value);
+        
+        if (rows > 0 && cols > 0) {
+            // state에 행/열 수 저장
+            state.table.rows = rows;
+            state.table.cols = cols;
+            
+            // 표 생성 모드로 전환
+            state.currentMode = MODES.CREATE_TABLE;
+            
+            this.hideTablePopup();
+            uiController.updateStatus('드래그하여 표를 그리세요');
+        }
+    },
+    
+    showCellFormatPopup() {
+        // 이전 값 저장 (취소 시 복원용)
+        this._previousCellFormat = {
+            paddingTop: state.cellFormat.paddingTop,
+            paddingRight: state.cellFormat.paddingRight,
+            paddingBottom: state.cellFormat.paddingBottom,
+            paddingLeft: state.cellFormat.paddingLeft,
+            horizontalAlign: state.cellFormat.horizontalAlign,
+            verticalAlign: state.cellFormat.verticalAlign
+        };
+        
+        elements.cellFormatPopup.overlay.style.display = 'flex';
+        elements.cellFormatPopup.paddingTop.value = state.cellFormat.paddingTop;
+        elements.cellFormatPopup.paddingRight.value = state.cellFormat.paddingRight;
+        elements.cellFormatPopup.paddingBottom.value = state.cellFormat.paddingBottom;
+        elements.cellFormatPopup.paddingLeft.value = state.cellFormat.paddingLeft;
+        
+        // 정렬 라디오 버튼 설정
+        document.querySelector(`input[name="horizontalAlign"][value="${state.cellFormat.horizontalAlign}"]`).checked = true;
+        document.querySelector(`input[name="verticalAlign"][value="${state.cellFormat.verticalAlign}"]`).checked = true;
+        
+        elements.cellFormatPopup.paddingTop.focus();
+    },
+    
+    hideCellFormatPopup() {
+        elements.cellFormatPopup.overlay.style.display = 'none';
+        delete this._previousCellFormat;
+    },
+    
+    cancelCellFormat() {
+        // 이전 값으로 복원
+        if (this._previousCellFormat) {
+            state.cellFormat = { ...this._previousCellFormat };
+            renderer.redraw();
+        }
+        this.hideCellFormatPopup();
+    },
+    
+    updateCellFormatRealtime() {
+        // 실시간 적용
+        state.cellFormat.paddingTop = parseInt(elements.cellFormatPopup.paddingTop.value) || 0;
+        state.cellFormat.paddingRight = parseInt(elements.cellFormatPopup.paddingRight.value) || 0;
+        state.cellFormat.paddingBottom = parseInt(elements.cellFormatPopup.paddingBottom.value) || 0;
+        state.cellFormat.paddingLeft = parseInt(elements.cellFormatPopup.paddingLeft.value) || 0;
+        
+        // 정렬 옵션 적용
+        const horizontalAlignInput = document.querySelector('input[name="horizontalAlign"]:checked');
+        const verticalAlignInput = document.querySelector('input[name="verticalAlign"]:checked');
+        
+        if (horizontalAlignInput) {
+            state.cellFormat.horizontalAlign = horizontalAlignInput.value;
+        }
+        if (verticalAlignInput) {
+            state.cellFormat.verticalAlign = verticalAlignInput.value;
         }
         
-        if (elements.buttons.splitCells) {
-            elements.buttons.splitCells.disabled = !hasMergedSelected;
-            elements.buttons.splitCells.style.opacity = hasMergedSelected ? '1' : '0.5';
-        }
+        renderer.redraw();
     }
 };
 
@@ -1387,11 +1980,22 @@ const api = {
         const data = {
             rows: state.table.rows,
             cols: state.table.cols,
+            rowHeights: state.table.rowHeights,
+            colWidths: state.table.colWidths,
             cells: state.table.cells.map(cell => ({
                 row: cell.row,
                 col: cell.col,
                 text: cell.text
-            }))
+            })),
+            merged: state.cell.merged,
+            lineThicknesses: {
+                rows: state.line.thicknesses.rows,
+                cols: state.line.thicknesses.cols
+            },
+            lineColors: {
+                rows: state.line.colors.rows,
+                cols: state.line.colors.cols
+            }
         };
         
         try {
@@ -1415,18 +2019,58 @@ const api = {
         }
     },
     
+    // 출력용 이미지 생성 (두께 0인 선은 투명하게)
+    generateExportImage() {
+        // 임시 캔버스 생성
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = elements.canvas.width;
+        tempCanvas.height = elements.canvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+        
+        // 배경 그리기
+        tempCtx.fillStyle = 'white';
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        
+        // 기존 ctx를 임시로 저장하고 tempCtx로 교체
+        const originalCtx = window.ctx;
+        window.ctx = tempCtx;
+        
+        // forExport = true로 렌더링
+        renderer.redraw(true);
+        
+        // 원래 ctx로 복원
+        window.ctx = originalCtx;
+        
+        // 이미지 데이터 반환
+        return tempCanvas.toDataURL('image/png');
+    },
+    
     async exportToPdf() {
         uiController.updateStatus('PDF 파일 생성 중...');
         
+        // 출력용 이미지 데이터 생성 (두께 0인 선은 투명하게)
+        const exportImageData = this.generateExportImage();
+        
         const data = {
-            imageData: elements.canvas.toDataURL('image/png'),
+            imageData: exportImageData,
             rows: state.table.rows,
             cols: state.table.cols,
+            rowHeights: state.table.rowHeights,
+            colWidths: state.table.colWidths,
             cells: state.table.cells.map(cell => ({
                 row: cell.row,
                 col: cell.col,
                 text: cell.text
-            }))
+            })),
+            merged: state.cell.merged,
+            lineThicknesses: {
+                rows: state.line.thicknesses.rows,
+                cols: state.line.thicknesses.cols
+            },
+            lineColors: {
+                rows: state.line.colors.rows,
+                cols: state.line.colors.cols
+            }
         };
         
         try {
@@ -1475,9 +2119,193 @@ function initialize() {
     elements.canvas.addEventListener('mousemove', e => eventHandlers.mouseMove(e));
     elements.canvas.addEventListener('mouseup', e => eventHandlers.mouseUp(e));
     elements.canvas.addEventListener('mouseout', () => eventHandlers.mouseOut());
+    elements.canvas.addEventListener('dblclick', e => eventHandlers.doubleClick(e));
     
-    // 버튼 이벤트
-    elements.buttons.clearCanvas.addEventListener('click', () => {
+    // 키보드 이벤트 (셀 편집용)
+    document.addEventListener('keydown', e => {
+        if (state.cellEdit.isEditing) {
+            e.preventDefault();
+            cellEditManager.handleKeyInput(e);
+        }
+    });
+    
+    // 우클릭 컨텍스트 메뉴
+    elements.canvas.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        contextMenuManager.show(e.clientX, e.clientY);
+    });
+    
+    // 컨텍스트 메뉴 외부 클릭 시 숨기기
+    document.addEventListener('click', (e) => {
+        // 컨텍스트 메뉴 내부를 클릭한 경우는 숨기지 않음
+        if (elements.contextMenu.menu.contains(e.target)) {
+            return;
+        }
+        contextMenuManager.hide();
+    });
+    
+    // 컨텍스트 메뉴 항목 클릭 이벤트
+    elements.contextMenu.ctxMergeCells.addEventListener('click', () => {
+        cellManager.mergeCells();
+        contextMenuManager.hide();
+    });
+    
+    elements.contextMenu.ctxSplitCells.addEventListener('click', () => {
+        cellManager.splitCells();
+        contextMenuManager.hide();
+    });
+    
+    elements.contextMenu.ctxCreateTable.addEventListener('click', () => {
+        contextMenuManager.hide();
+        contextMenuManager.showTablePopup();
+    });
+    
+    // 텍스트 모드
+    document.getElementById('ctxTextMode').addEventListener('click', () => {
+        if (state.currentMode === MODES.TEXT) {
+            state.currentMode = MODES.NONE;
+            uiController.updateStatus('기본 모드');
+        } else {
+            state.currentMode = MODES.TEXT;
+            uiController.updateStatus('텍스트 모드');
+        }
+        uiController.updateContextMenuActiveMode();
+        contextMenuManager.hide();
+    });
+    
+    // 그리기 모드
+    document.getElementById('ctxDrawMode').addEventListener('click', () => {
+        if (state.currentMode === MODES.DRAW) {
+            state.currentMode = MODES.NONE;
+            uiController.updateStatus('기본 모드');
+        } else {
+            state.currentMode = MODES.DRAW;
+            uiController.updateStatus('그리기 모드');
+        }
+        uiController.updateContextMenuActiveMode();
+        contextMenuManager.hide();
+    });
+    
+    // 지우개 크기 선택
+    document.querySelectorAll('[id^="eraser"]').forEach(item => {
+        item.addEventListener('click', (e) => {
+            const size = parseInt(e.currentTarget.dataset.size);
+            
+            // 이미 지우개 모드이고 같은 크기면 토글
+            if (state.currentMode === MODES.ERASE && state.settings.eraserSize === size) {
+                state.currentMode = MODES.NONE;
+                uiController.updateStatus('기본 모드');
+            } else {
+                state.settings.eraserSize = size;
+                state.currentMode = MODES.ERASE;
+                uiController.updateStatus(`지우개 모드 (크기: ${size}px)`);
+            }
+            uiController.updateContextMenuActiveMode();
+            contextMenuManager.hide();
+        });
+    });
+    
+    // 컨텍스트 메뉴의 선 스타일 조절
+    elements.contextMenu.ctxLineWidth.addEventListener('input', e => {
+        const thickness = parseInt(e.target.value) || 0;
+        
+        if (state.line.selected) {
+            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
+            state.line.thicknesses[key][state.line.selected.index] = thickness;
+            renderer.redraw();
+        }
+    });
+    
+    // 엔터 키로 포커스 해제 (이미 실시간 적용되므로)
+    elements.contextMenu.ctxLineWidth.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.target.blur();
+        }
+    });
+    
+    elements.contextMenu.ctxLineColor.addEventListener('input', e => {
+        if (state.line.selected) {
+            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
+            state.line.colors[key][state.line.selected.index] = e.target.value;
+            renderer.redraw();
+        }
+    });
+    
+    // 팝업 이벤트
+    elements.popup.confirm.addEventListener('click', () => {
+        contextMenuManager.createTableFromPopup();
+    });
+    
+    elements.popup.cancel.addEventListener('click', () => {
+        contextMenuManager.hideTablePopup();
+    });
+    
+    elements.popup.overlay.addEventListener('click', e => {
+        if (e.target === elements.popup.overlay) {
+            contextMenuManager.hideTablePopup();
+        }
+    });
+    
+    // 표 생성 팝업 입력칸에서 엔터 키 처리
+    [elements.popup.rows, elements.popup.cols].forEach(input => {
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                contextMenuManager.createTableFromPopup();
+            }
+        });
+    });
+    
+    // 셀 서식 팝업 이벤트
+    elements.cellFormatPopup.confirm.addEventListener('click', () => {
+        contextMenuManager.hideCellFormatPopup();
+    });
+    
+    elements.cellFormatPopup.cancel.addEventListener('click', () => {
+        contextMenuManager.cancelCellFormat();
+    });
+    
+    elements.cellFormatPopup.overlay.addEventListener('click', e => {
+        if (e.target === elements.cellFormatPopup.overlay) {
+            contextMenuManager.cancelCellFormat();
+        }
+    });
+    
+    // 셀 서식 팝업 입력칸 실시간 적용
+    [
+        elements.cellFormatPopup.paddingTop,
+        elements.cellFormatPopup.paddingRight,
+        elements.cellFormatPopup.paddingBottom,
+        elements.cellFormatPopup.paddingLeft
+    ].forEach(input => {
+        // 실시간 적용
+        input.addEventListener('input', () => {
+            contextMenuManager.updateCellFormatRealtime();
+        });
+        
+        // 엔터 키로 팝업 닫기 (이미 실시간 적용되므로)
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                contextMenuManager.hideCellFormatPopup();
+            }
+        });
+    });
+    
+    // 정렬 라디오 버튼 실시간 적용
+    document.querySelectorAll('input[name="horizontalAlign"], input[name="verticalAlign"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+            contextMenuManager.updateCellFormatRealtime();
+        });
+    });
+    
+    // 셀 서식 컨텍스트 메뉴 아이템
+    document.getElementById('ctxCellFormat').addEventListener('click', () => {
+        contextMenuManager.hide();
+        contextMenuManager.showCellFormatPopup();
+    });
+    
+    // 컨텍스트 메뉴: 전체 지우기
+    document.getElementById('ctxClearCanvas').addEventListener('click', () => {
+        contextMenuManager.hide();
         state.table = { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0, rowHeights: [], colWidths: [] };
         state.drawing.texts = [];
         state.drawing.paths = [];
@@ -1494,76 +2322,15 @@ function initialize() {
         uiController.updateStatus('준비 완료');
     });
     
-    elements.buttons.exportExcel.addEventListener('click', () => api.exportToExcel());
-    elements.buttons.exportPdf.addEventListener('click', () => api.exportToPdf());
-    
-    // 셀 병합/분할 버튼 이벤트
-    if (elements.buttons.mergeCells) {
-        elements.buttons.mergeCells.addEventListener('click', () => cellManager.mergeCells());
-    }
-    
-    if (elements.buttons.splitCells) {
-        elements.buttons.splitCells.addEventListener('click', () => cellManager.splitCells());
-    }
-    
-    // 초기 버튼 상태 업데이트
-    uiController.updateCellButtons();
-    
-    // 모드 전환
-    elements.buttons.createTableMode.addEventListener('click', function() {
-        state.currentMode = MODES.CREATE_TABLE;
-        uiController.updateActiveButton(this);
-        uiController.updateStatus('드래그하여 표를 그리세요');
+    // 컨텍스트 메뉴: Excel/PDF 저장
+    document.getElementById('ctxExportExcel').addEventListener('click', () => {
+        contextMenuManager.hide();
+        api.exportToExcel();
     });
     
-    elements.buttons.textMode.addEventListener('click', function() {
-        state.currentMode = MODES.TEXT;
-        uiController.updateActiveButton(this);
-        uiController.updateStatus('텍스트 모드');
-    });
-    
-    elements.buttons.drawMode.addEventListener('click', function() {
-        state.currentMode = MODES.DRAW;
-        uiController.updateActiveButton(this);
-        uiController.updateStatus('그리기 모드');
-    });
-    
-    elements.buttons.eraseMode.addEventListener('click', function() {
-        state.currentMode = MODES.ERASE;
-        uiController.updateActiveButton(this);
-        uiController.updateStatus('지우개 모드');
-    });
-    
-    // 설정 변경
-    elements.inputs.lineWidth.addEventListener('input', e => {
-        state.settings.lineWidth = parseInt(e.target.value);
-    });
-    
-    elements.inputs.color.addEventListener('input', e => {
-        state.settings.color = e.target.value;
-    });
-    
-    elements.inputs.fontSize.addEventListener('input', e => {
-        state.settings.fontSize = parseInt(e.target.value);
-    });
-    
-    elements.inputs.selectedLineWidth.addEventListener('input', e => {
-        const thickness = parseInt(e.target.value);
-        elements.displays.selectedLineValue.textContent = thickness;
-        
-        if (state.line.selected) {
-            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
-            state.line.thicknesses[key][state.line.selected.index] = thickness;
-            renderer.redraw();
-        }
-    });
-    
-    elements.inputs.selectedLineColor.addEventListener('input', e => {
-        if (state.line.selected) {
-            const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
-            state.line.colors[key][state.line.selected.index] = e.target.value;
-            renderer.redraw();
-        }
+    document.getElementById('ctxExportPdf').addEventListener('click', () => {
+        contextMenuManager.hide();
+        api.exportToPdf();
     });
 }
 
