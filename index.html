@@ -3,101 +3,105 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Canvas 표 작성 및 변환</title>
+    <title>Canvas Table Editor</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <!-- Canvas 영역 -->
+    <main class="main-content">
         <div class="canvas-wrapper">
             <canvas id="canvas"></canvas>
+            <div id="status" class="status-bar">준비</div>
         </div>
-
-        <!-- 상태 표시줄 -->
-        <div id="status" class="status-bar">준비 완료</div>
-    </div>
+    </main>
 
     <!-- 컨텍스트 메뉴 -->
     <div id="contextMenu" class="context-menu" style="display: none;">
-        <!-- 표 -->
-        <div class="context-menu-item has-submenu" id="tableMenu">
-            <span>📊 표</span>
+        <div class="context-menu-item has-submenu" id="ctxTableMenu">
+            <span>📋 표</span>
             <span class="arrow">▶</span>
             <div class="context-submenu">
-                <div class="context-menu-item" id="ctxCreateTable"><span>📐 새로 만들기</span></div>
+                <div class="context-menu-item" id="ctxCreateTable">
+                    <span>새로 만들기</span>
+                </div>
             </div>
         </div>
         
-        <!-- 셀 -->
-        <div class="context-menu-item has-submenu" id="cellMenu">
+        <div class="context-menu-item has-submenu" id="ctxCellMenuParent">
             <span>🔲 셀</span>
             <span class="arrow">▶</span>
-            <div class="context-submenu">
-                <div class="context-menu-item" id="ctxMergeCells"><span>🔗 병합</span></div>
-                <div class="context-menu-item" id="ctxSplitCells"><span>✂️ 분할</span></div>
+            <div class="context-submenu" id="cellMenu">
+                <div class="context-menu-item" id="ctxMergeCells">
+                    <span>병합</span>
+                </div>
+                <div class="context-menu-item" id="ctxSplitCells">
+                    <span>분할</span>
+                </div>
                 <div class="context-menu-divider"></div>
-                <div class="context-menu-item" id="ctxCellFormat"><span>⚙️ 셀 서식</span></div>
+                <div class="context-menu-item" id="ctxCellFormat">
+                    <span>셀 서식</span>
+                </div>
             </div>
         </div>
         
-        <!-- 선 스타일 -->
-        <div class="context-menu-item has-submenu" id="lineStyleMenu">
-            <span>🖊️ 선 스타일</span>
+        <div class="context-menu-item has-submenu">
+            <span>📏 선 스타일</span>
             <span class="arrow">▶</span>
-            <div class="context-submenu line-style-submenu">
-                <div class="context-menu-item line-style-item">
+            <div class="context-submenu line-style-submenu" id="lineStyleMenu">
+                <div class="line-style-item">
                     <div class="line-style-row">
                         <span class="line-style-label">두께</span>
-                        <input type="number" id="ctxLineWidth" min="0" max="20" value="2" class="line-style-input">
+                        <input type="number" id="ctxLineWidth" class="line-style-input" min="0" value="2">
                         <span class="line-style-unit">px</span>
                     </div>
                 </div>
-                <div class="context-menu-item line-style-item">
+                <div class="line-style-item">
                     <div class="line-style-row">
                         <span class="line-style-label">색상</span>
-                        <input type="color" id="ctxLineColor" value="#000000" class="line-style-color">
+                        <input type="color" id="ctxLineColor" class="line-style-color" value="#000000">
                     </div>
                 </div>
             </div>
         </div>
-        
-        <div class="context-menu-divider"></div>
-        
-        <!-- 텍스트 -->
+
         <div class="context-menu-item" id="ctxTextMode">
             <span>✏️ 텍스트</span>
         </div>
-        
-        <!-- 그리기 -->
+
         <div class="context-menu-item" id="ctxDrawMode">
-            <span>🖌️ 그리기</span>
+            <span>🖊️ 그리기</span>
         </div>
-        
-        <!-- 지우개 -->
-        <div class="context-menu-item has-submenu" id="eraserMenu">
+
+        <div class="context-menu-item has-submenu" id="ctxEraseMenuParent">
             <span>🧹 지우개</span>
             <span class="arrow">▶</span>
             <div class="context-submenu">
-                <div class="context-menu-item" id="eraserSmall" data-size="15"><span>작게 (15px)</span></div>
-                <div class="context-menu-item" id="eraserMedium" data-size="30"><span>보통 (30px)</span></div>
-                <div class="context-menu-item" id="eraserLarge" data-size="50"><span>크게 (50px)</span></div>
-                <div class="context-menu-item" id="eraserXLarge" data-size="80"><span>매우 크게 (80px)</span></div>
+                <div class="context-menu-item" id="eraserSmall">
+                    <span>작게 (15px)</span>
+                </div>
+                <div class="context-menu-item active" id="eraserMedium">
+                    <span>보통 (30px)</span>
+                </div>
+                <div class="context-menu-item" id="eraserLarge">
+                    <span>크게 (50px)</span>
+                </div>
+                <div class="context-menu-item" id="eraserXLarge">
+                    <span>매우 크게 (80px)</span>
+                </div>
             </div>
         </div>
-        
+
         <div class="context-menu-divider"></div>
-        
-        <!-- 전체 지우기 -->
+
         <div class="context-menu-item" id="ctxClearCanvas">
             <span>🗑️ 전체 지우기</span>
         </div>
-        
+
         <div class="context-menu-divider"></div>
-        
-        <!-- 저장 -->
+
         <div class="context-menu-item" id="ctxExportExcel">
             <span>📊 Excel 저장</span>
         </div>
+
         <div class="context-menu-item" id="ctxExportPdf">
             <span>📄 PDF 저장</span>
         </div>
@@ -209,6 +213,7 @@
         </div>
     </div>
 
-    <script src="app.js"></script>
+    <script type="module" src="src/main.js"></script>
 </body>
 </html>
+

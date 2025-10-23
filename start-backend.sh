@@ -3,6 +3,20 @@
 echo "🚀 Canvas Table Converter 백엔드 서버 시작..."
 echo ""
 
+# jenv를 사용하여 Java 17 설정
+if command -v jenv &> /dev/null; then
+    eval "$(jenv init -)"
+    export JAVA_HOME="$(jenv prefix)"
+else
+    # jenv가 없으면 직접 경로 지정
+    export JAVA_HOME="/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home"
+fi
+export PATH="$JAVA_HOME/bin:$PATH"
+
+echo "☕ Java 버전: $(java -version 2>&1 | head -n 1)"
+echo "📂 JAVA_HOME: $JAVA_HOME"
+echo ""
+
 cd backend
 
 echo "📦 Maven 의존성 설치 중..."

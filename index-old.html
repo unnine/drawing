@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canvas 표 작성 및 변환</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Canvas 영역 -->
+        <div class="canvas-wrapper">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <!-- 상태 표시줄 -->
+        <div id="status" class="status-bar">준비 완료</div>
+    </div>
+
+    <!-- 컨텍스트 메뉴 -->
+    <div id="contextMenu" class="context-menu" style="display: none;">
+        <!-- 표 -->
+        <div class="context-menu-item has-submenu" id="tableMenu">
+            <span>📊 표</span>
+            <span class="arrow">▶</span>
+            <div class="context-submenu">
+                <div class="context-menu-item" id="ctxCreateTable"><span>📐 새로 만들기</span></div>
+            </div>
+        </div>
+        
+        <!-- 셀 -->
+        <div class="context-menu-item has-submenu" id="cellMenu">
+            <span>🔲 셀</span>
+            <span class="arrow">▶</span>
+            <div class="context-submenu">
+                <div class="context-menu-item" id="ctxMergeCells"><span>🔗 병합</span></div>
+                <div class="context-menu-item" id="ctxSplitCells"><span>✂️ 분할</span></div>
+                <div class="context-menu-divider"></div>
+                <div class="context-menu-item" id="ctxCellFormat"><span>⚙️ 셀 서식</span></div>
+            </div>
+        </div>
+        
+        <!-- 선 스타일 -->
+        <div class="context-menu-item has-submenu" id="lineStyleMenu">
+            <span>🖊️ 선 스타일</span>
+            <span class="arrow">▶</span>
+            <div class="context-submenu line-style-submenu">
+                <div class="context-menu-item line-style-item">
+                    <div class="line-style-row">
+                        <span class="line-style-label">두께</span>
+                        <input type="number" id="ctxLineWidth" min="0" max="20" value="2" class="line-style-input">
+                        <span class="line-style-unit">px</span>
+                    </div>
+                </div>
+                <div class="context-menu-item line-style-item">
+                    <div class="line-style-row">
+                        <span class="line-style-label">색상</span>
+                        <input type="color" id="ctxLineColor" value="#000000" class="line-style-color">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="context-menu-divider"></div>
+        
+        <!-- 텍스트 -->
+        <div class="context-menu-item" id="ctxTextMode">
+            <span>✏️ 텍스트</span>
+        </div>
+        
+        <!-- 그리기 -->
+        <div class="context-menu-item" id="ctxDrawMode">
+            <span>🖌️ 그리기</span>
+        </div>
+        
+        <!-- 지우개 -->
+        <div class="context-menu-item has-submenu" id="eraserMenu">
+            <span>🧹 지우개</span>
+            <span class="arrow">▶</span>
+            <div class="context-submenu">
+                <div class="context-menu-item" id="eraserSmall" data-size="15"><span>작게 (15px)</span></div>
+                <div class="context-menu-item" id="eraserMedium" data-size="30"><span>보통 (30px)</span></div>
+                <div class="context-menu-item" id="eraserLarge" data-size="50"><span>크게 (50px)</span></div>
+                <div class="context-menu-item" id="eraserXLarge" data-size="80"><span>매우 크게 (80px)</span></div>
+            </div>
+        </div>
+        
+        <div class="context-menu-divider"></div>
+        
+        <!-- 전체 지우기 -->
+        <div class="context-menu-item" id="ctxClearCanvas">
+            <span>🗑️ 전체 지우기</span>
+        </div>
+        
+        <div class="context-menu-divider"></div>
+        
+        <!-- 저장 -->
+        <div class="context-menu-item" id="ctxExportExcel">
+            <span>📊 Excel 저장</span>
+        </div>
+        <div class="context-menu-item" id="ctxExportPdf">
+            <span>📄 PDF 저장</span>
+        </div>
+    </div>
+
+    <!-- 표 생성 팝업 -->
+    <div id="tablePopup" class="popup-overlay" style="display: none;">
+        <div class="popup-content compact-popup">
+            <h3>표 만들기</h3>
+            <div class="popup-form single-column-form">
+                <div class="form-field">
+                    <label>행 수</label>
+                    <input type="number" id="popupRows" min="1" max="20" value="3">
+                </div>
+                <div class="form-field">
+                    <label>열 수</label>
+                    <input type="number" id="popupCols" min="1" max="20" value="3">
+                </div>
+            </div>
+            <div class="popup-buttons">
+                <button id="popupConfirm" class="btn btn-primary">확인</button>
+                <button id="popupCancel" class="btn">취소</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 셀 서식 팝업 -->
+    <div id="cellFormatPopup" class="popup-overlay" style="display: none;">
+        <div class="popup-content cell-format-popup">
+            <h3>셀 서식</h3>
+            <div class="popup-form">
+                <div class="format-row">
+                    <div class="format-col">
+                        <h4>패딩</h4>
+                    </div>
+                    <div class="format-col">
+                        <h4>정렬</h4>
+                    </div>
+                </div>
+                
+                <div class="format-row">
+                    <div class="format-col">
+                        <div class="padding-group">
+                            <div class="padding-field">
+                                <label>상</label>
+                                <input type="number" id="paddingTop" min="0" max="50" value="5">
+                            </div>
+                            <div class="padding-field">
+                                <label>우</label>
+                                <input type="number" id="paddingRight" min="0" max="50" value="5">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="format-col">
+                        <span class="align-label">가로</span>
+                        <div class="align-buttons">
+                            <label class="align-option">
+                                <input type="radio" name="horizontalAlign" value="left" checked>
+                                <span>좌</span>
+                            </label>
+                            <label class="align-option">
+                                <input type="radio" name="horizontalAlign" value="center">
+                                <span>중</span>
+                            </label>
+                            <label class="align-option">
+                                <input type="radio" name="horizontalAlign" value="right">
+                                <span>우</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="format-row">
+                    <div class="format-col">
+                        <div class="padding-group">
+                            <div class="padding-field">
+                                <label>하</label>
+                                <input type="number" id="paddingBottom" min="0" max="50" value="5">
+                            </div>
+                            <div class="padding-field">
+                                <label>좌</label>
+                                <input type="number" id="paddingLeft" min="0" max="50" value="5">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="format-col">
+                        <span class="align-label">세로</span>
+                        <div class="align-buttons">
+                            <label class="align-option">
+                                <input type="radio" name="verticalAlign" value="top" checked>
+                                <span>상</span>
+                            </label>
+                            <label class="align-option">
+                                <input type="radio" name="verticalAlign" value="middle">
+                                <span>중</span>
+                            </label>
+                            <label class="align-option">
+                                <input type="radio" name="verticalAlign" value="bottom">
+                                <span>하</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="popup-buttons">
+                <button id="cellFormatConfirm" class="btn btn-primary">닫기</button>
+                <button id="cellFormatCancel" class="btn">취소</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
