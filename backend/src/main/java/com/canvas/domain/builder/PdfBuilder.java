@@ -3,15 +3,12 @@ package com.canvas.domain.builder;
 import com.canvas.config.PdfConfig;
 import com.canvas.model.CellData;
 import com.canvas.model.TableData;
-import com.lowagie.text.Font;
-import com.lowagie.text.Image;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.awt.*;
 import java.util.Base64;
 
 @Slf4j
@@ -62,9 +59,6 @@ public class PdfBuilder {
         return this;
     }
     
-    /**
-     * 테이블 추가
-     */
     public PdfBuilder addTable(TableData tableData) throws DocumentException {
         if (tableData.getRows() <= 0 || tableData.getCols() <= 0) {
             return this;
@@ -99,7 +93,7 @@ public class PdfBuilder {
         Font cellFont = FontFactory.getFont(
             FontFactory.HELVETICA,
             config.getTable().getCellFontSize(),
-            Color.BLACK
+            java.awt.Color.BLACK
         );
         
         for (int i = 0; i < tableData.getRows(); i++) {
@@ -142,4 +136,3 @@ public class PdfBuilder {
         return Base64.getDecoder().decode(imageData);
     }
 }
-

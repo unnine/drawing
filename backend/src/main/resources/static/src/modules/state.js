@@ -49,7 +49,12 @@ export const state = {
     // 셀 선택 및 병합 상태
     cell: {
         selected: [],      // 선택된 셀들 [{row, col}, ...]
-        merged: []         // 병합된 셀 그룹 [{cells: [{row, col}, ...], startRow, startCol, endRow, endCol}, ...]
+        merged: [],        // 병합된 셀 그룹 [{cells: [{row, col}, ...], startRow, startCol, endRow, endCol}, ...]
+        dragSelection: {   // 드래그 선택 상태
+            isActive: false,
+            startCell: null,  // {row, col}
+            currentCell: null // {row, col}
+        }
     },
     
     // 그리기 데이터

@@ -108,6 +108,12 @@ export const cellEditManager = {
             }
         }
         
+        // 커서 깜박임 중지
+        if (state.cellEdit.cursorInterval) {
+            clearInterval(state.cellEdit.cursorInterval);
+            state.cellEdit.cursorInterval = null;
+        }
+        
         state.cellEdit.isEditing = false;
         state.cellEdit.row = null;
         state.cellEdit.col = null;

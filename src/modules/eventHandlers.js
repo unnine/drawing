@@ -24,7 +24,7 @@ export function setDependencies(deps) {
 }
 
 export const eventHandlers = {
-    mouseDown(e) {
+    async mouseDown(e) {
         const rect = elements.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -68,6 +68,11 @@ export const eventHandlers = {
             
             // Shift 키 + 클릭: 셀 선택 (경계선이 아닐 때만)
             if (e.shiftKey) {
+                // 셀 편집 중이면 편집 완료
+                if (state.cellEdit.isEditing) {
+                    await cellEditManager.finishEdit();
+                }
+                
                 // 경계선인지 먼저 확인
                 const tableLine = tableManager.getTableLine(x, y);
                 if (!tableLine) {
@@ -80,6 +85,11 @@ export const eventHandlers = {
                     // 경계선이 아니면 셀 선택
                     const cell = tableManager.findCell(x, y);
                     if (cell) {
+                        // 드래그 선택 시작
+                        state.cell.dragSelection.isActive = true;
+                        state.cell.dragSelection.startCell = { row: cell.row, col: cell.col };
+                        state.cell.dragSelection.currentCell = { row: cell.row, col: cell.col };
+                        
                         // 이미 선택된 셀이 있으면 다중 선택 모드
                         const isMultiSelect = state.cell.selected.length > 0;
                         cellManager.selectCell(cell.row, cell.col, isMultiSelect);
@@ -116,7 +126,7 @@ export const eventHandlers = {
             
             // 셀 편집 중이면 완료
             if (state.cellEdit.isEditing) {
-                cellEditManager.finishEdit();
+                await cellEditManager.finishEdit();
             }
         }
         
@@ -140,6 +150,12 @@ export const eventHandlers = {
         const rect = elements.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+        
+        // 셀 드래그 선택 처리
+        if (state.cell.dragSelection.isActive && e.shiftKey) {
+            this.handleCellDragSelection(x, y);
+            return;
+        }
         
         // 경계선 리사이징
         if (state.line.isResizing) {
@@ -178,6 +194,15 @@ export const eventHandlers = {
     },
     
     mouseUp(e) {
+        // 셀 드래그 선택 종료
+        if (state.cell.dragSelection.isActive) {
+            state.cell.dragSelection.isActive = false;
+            state.cell.dragSelection.startCell = null;
+            state.cell.dragSelection.currentCell = null;
+            uiController.updateStatus(`셀 선택 완료: ${state.cell.selected.length}개 선택됨`);
+            return;
+        }
+        
         // 그리기 경로 저장
         if (state.isDrawing && state.drawing.currentPath?.points.length > 1) {
             drawingManager.savePath();
@@ -242,6 +267,10 @@ export const eventHandlers = {
         if (tableManager.isInside(x, y)) {
             const cell = tableManager.findCell(x, y);
             if (cell) {
+                // 셀 편집 시작 전 셀 선택 해제 (상호 배타적)
+                if (state.cell.selected.length > 0) {
+                    cellManager.clearSelection();
+                }
                 cellEditManager.startEdit(cell.row, cell.col);
             }
         }
@@ -427,6 +456,56 @@ export const eventHandlers = {
         }
         
         uiController.updateCursor(handle, insideTable, tableLine);
+    },
+    
+    // 셀 드래그 선택 처리
+    handleCellDragSelection(x, y) {
+        // 현재 마우스 위치의 셀 찾기
+        const currentCell = tableManager.findCell(x, y);
+        if (!currentCell) return;
+        
+        const startCell = state.cell.dragSelection.startCell;
+        if (!startCell) return;
+        
+        // 현재 셀이 변경되었는지 확인
+        if (state.cell.dragSelection.currentCell &&
+            state.cell.dragSelection.currentCell.row === currentCell.row &&
+            state.cell.dragSelection.currentCell.col === currentCell.col) {
+            return; // 같은 셀이면 업데이트 불필요
+        }
+        
+        state.cell.dragSelection.currentCell = { row: currentCell.row, col: currentCell.col };
+        
+        // 시작 셀부터 현재 셀까지의 사각형 영역 계산
+        const minRow = Math.min(startCell.row, currentCell.row);
+        const maxRow = Math.max(startCell.row, currentCell.row);
+        const minCol = Math.min(startCell.col, currentCell.col);
+        const maxCol = Math.max(startCell.col, currentCell.col);
+        
+        // 해당 영역의 모든 셀 선택
+        state.cell.selected = [];
+        for (let row = minRow; row <= maxRow; row++) {
+            for (let col = minCol; col <= maxCol; col++) {
+                // 병합된 셀 확인
+                const mergedGroup = cellManager.getMergedGroup(row, col);
+                if (mergedGroup) {
+                    // 병합된 셀의 모든 셀 추가 (중복 방지)
+                    mergedGroup.cells.forEach(cell => {
+                        if (!state.cell.selected.some(s => s.row === cell.row && s.col === cell.col)) {
+                            state.cell.selected.push({ row: cell.row, col: cell.col });
+                        }
+                    });
+                } else {
+                    // 일반 셀 추가
+                    if (!state.cell.selected.some(s => s.row === row && s.col === col)) {
+                        state.cell.selected.push({ row, col });
+                    }
+                }
+            }
+        }
+        
+        renderer.redraw();
+        uiController.updateStatus(`셀 선택 중: ${state.cell.selected.length}개 선택됨`);
     }
 };
 
