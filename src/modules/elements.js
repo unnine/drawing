@@ -1,12 +1,7 @@
-// ============================================================================
-// DOM 요소 및 Canvas 컨텍스트
-// ============================================================================
-
 import { CONSTANTS } from './constants.js';
 
 export const elements = {
     canvas: document.getElementById('canvas'),
-    status: document.getElementById('status'),
     contextMenu: {
         menu: document.getElementById('contextMenu'),
         ctxLineWidth: document.getElementById('ctxLineWidth'),
@@ -37,7 +32,6 @@ export const elements = {
 
 export const ctx = elements.canvas.getContext('2d');
 
-// Canvas 크기 설정
 elements.canvas.width = CONSTANTS.CANVAS.WIDTH;
 elements.canvas.height = CONSTANTS.CANVAS.HEIGHT;
 

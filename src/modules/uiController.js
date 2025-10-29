@@ -8,7 +8,7 @@ import { elements } from './elements.js';
 
 export const uiController = {
     updateStatus(message) {
-        elements.status.textContent = message;
+        // 상태 표시줄 제거됨 - 아무 작업도 하지 않음
     },
     
     updateCursor(handle, insideTable, tableLine) {

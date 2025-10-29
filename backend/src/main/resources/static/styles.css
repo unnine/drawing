@@ -31,7 +31,6 @@
     /* 기타 */
     --border-width: 2px;
     --toolbar-width: 320px;
-    --status-bar-height: 50px;
     --transition-duration: 0.3s;
 }
 
@@ -93,7 +92,7 @@ body {
     background: var(--bg-secondary);
     border-left: var(--border-width) solid var(--border-color);
     overflow-y: auto;
-    max-height: calc(100vh - var(--status-bar-height));
+    max-height: 100vh;
 }
 
 .tool-section {
@@ -223,21 +222,6 @@ body {
 
 .btn-success:hover {
     background: var(--color-success-dark);
-}
-
-/* ============================================================================
-   상태 표시줄
-   ============================================================================ */
-.status-bar {
-    padding: var(--spacing-md) var(--spacing-xl);
-    background: var(--color-dark);
-    color: var(--bg-primary);
-    text-align: center;
-    font-size: 14px;
-    height: var(--status-bar-height);
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 
 /* ============================================================================

@@ -1,41 +1,40 @@
-// ============================================================================
-// Canvas 렌더링
-// ============================================================================
-
 import { CONSTANTS, MODES } from './constants.js';
 import { state } from './state.js';
 import { utils } from './utils.js';
 import { elements, ctx } from './elements.js';
 
-// cellManager는 순환 참조를 피하기 위해 나중에 설정
-let cellManager = null;
-
-export function setCellManager(manager) {
-    cellManager = manager;
+function Canvas() {
+    this.cellManager;
 }
 
-export const renderer = {
-    // Canvas 초기화
-    clear() {
-        ctx.fillStyle = CONSTANTS.CANVAS.BACKGROUND;
-        ctx.fillRect(0, 0, elements.canvas.width, elements.canvas.height);
-    },
+(function CanvasPrototype() {
+
+    this.initialize = function(cellManager) {
+        this.cellManager = cellManager;
+
+    }
     
-    // 전체 다시 그리기
-    redraw(forExport = false) {
+    this.redraw = function(forExport = false) {
         this.clear();
         this.drawPaths();
         this.drawTable(forExport);
         this.drawTexts();
+        
         if (!forExport) {
             this.drawEditingCell();
         }
-    },
+    }
+
+    this.clear = function() {
+        ctx.fillStyle = CONSTANTS.CANVAS.BACKGROUND;
+        ctx.fillRect(0, 0, elements.canvas.width, elements.canvas.height);
+    }
     
-    // 저장된 그리기 경로 그리기
-    drawPaths() {
+    this.drawPaths = function() {
         state.drawing.paths.forEach(path => {
-            if (path.points.length === 0) return;
+            if (path.points.length === 0) {
+                return;
+            }
             
             ctx.lineWidth = path.lineWidth;
             ctx.lineCap = 'round';
@@ -44,23 +43,27 @@ export const renderer = {
             
             ctx.beginPath();
             ctx.moveTo(path.points[0].x, path.points[0].y);
+
             for (let i = 1; i < path.points.length; i++) {
                 ctx.lineTo(path.points[i].x, path.points[i].y);
             }
+            
             ctx.stroke();
         });
         
         ctx.globalCompositeOperation = 'source-over';
-    },
+    }
     
-    // 표 그리기
-    drawTable(forExport = false) {
-        if (state.table.width === 0) return;
+    this.drawTable = function(forExport = false) {
+        if (state.table.width === 0) {
+            return;
+        }
         
         const { x, y, width, height, rows, cols, colWidths, rowHeights } = state.table;
         
         // 세로선 (병합된 셀 내부 경계는 제외)
         let currentX = x;
+        
         for (let i = 0; i <= cols; i++) {
             const isHovered = !forExport && state.line.hovered?.type === 'col' && state.line.hovered.index === i;
             const isSelected = !forExport && state.line.selected?.type === 'col' && state.line.selected.index === i;
@@ -150,10 +153,9 @@ export const renderer = {
                 this.drawResizeHandles();
             }
         }
-    },
+    }
     
-    // 선택된 셀 그리기
-    drawSelectedCells() {
+    this.drawSelectedCells = function() {
         const processedMergedGroups = new Set();
         
         state.cell.selected.forEach(selected => {
@@ -206,10 +208,9 @@ export const renderer = {
                 ctx.strokeRect(cell.x, cell.y, cell.width, cell.height);
             }
         });
-    },
+    }
     
-    // 병합된 셀 그리기
-    drawMergedCells() {
+    this.drawMergedCells = function() {
         state.cell.merged.forEach(group => {
             // 병합 영역의 좌표 계산
             const startCell = state.table.cells.find(c => c.row === group.startRow && c.col === group.startCol);
@@ -226,10 +227,9 @@ export const renderer = {
                 ctx.fillRect(mergedX, mergedY, mergedWidth, mergedHeight);
             }
         });
-    },
+    }
     
-    // 리사이징 핸들 그리기
-    drawResizeHandles() {
+    this.drawResizeHandles = function() {
         const { x, y, width, height } = state.table;
         const size = CONSTANTS.TABLE.HANDLE_SIZE;
         
@@ -249,10 +249,9 @@ export const renderer = {
             ctx.fill();
             ctx.stroke();
         });
-    },
+    }
     
-    // 텍스트 그리기
-    drawTexts() {
+    this.drawTexts = function() {
         state.drawing.texts.forEach(item => {
             // 편집 중인 셀은 건너뛰기
             if (state.cellEdit.isEditing && 
@@ -349,10 +348,9 @@ export const renderer = {
                 });
             }
         });
-    },
+    }
     
-    // 편집 중인 셀 그리기
-    drawEditingCell() {
+    this.drawEditingCell = function() {
         if (!state.cellEdit.isEditing) return;
         
         const cell = state.table.cells.find(c => 
@@ -435,5 +433,9 @@ export const renderer = {
             ctx.stroke();
         }
     }
-};
+    
+}).call(Canvas.prototype);
+
+
+export const canvas = new Canvas();
 

@@ -1,12 +1,7 @@
-// ============================================================================
-// 메인 애플리케이션 - 모듈 통합 및 초기화
-// ============================================================================
-
-// 모든 모듈 import
 import { MODES } from './modules/constants.js';
 import { state } from './modules/state.js';
 import { elements, ctx } from './modules/elements.js';
-import { renderer, setCellManager as setRendererCellManager } from './modules/renderer.js';
+import { canvas } from './modules/canvas.js';
 import { tableManager } from './modules/tableManager.js';
 import { cellManager, setDependencies as setCellManagerDeps } from './modules/cellManager.js';
 import { cellEditManager, setDependencies as setCellEditManagerDeps } from './modules/cellEditManager.js';
@@ -16,18 +11,14 @@ import { uiController } from './modules/uiController.js';
 import { contextMenuManager, setDependencies as setContextMenuManagerDeps } from './modules/contextMenuManager.js';
 import { api, setDependencies as setApiDeps } from './modules/api.js';
 
-// ============================================================================
-// 의존성 주입
-// ============================================================================
 function setupDependencies() {
-    // renderer에 cellManager 주입
-    setRendererCellManager(cellManager);
+    canvas.initialize(cellManager);
     
     // cellManager에 의존성 주입
-    setCellManagerDeps(renderer, uiController);
+    setCellManagerDeps(canvas, uiController);
     
     // cellEditManager에 의존성 주입
-    setCellEditManagerDeps(renderer, cellManager);
+    setCellEditManagerDeps(canvas, cellManager);
     
     // drawingManager에 의존성 주입
     setDrawingManagerDeps(tableManager, cellManager);
@@ -38,20 +29,20 @@ function setupDependencies() {
         cellManager,
         cellEditManager,
         drawingManager,
-        renderer,
+        renderer: canvas,
         uiController
     });
     
     // contextMenuManager에 의존성 주입
     setContextMenuManagerDeps({
         cellManager,
-        renderer,
+        renderer: canvas,
         uiController
     });
     
     // api에 의존성 주입
     setApiDeps({
-        renderer,
+        renderer: canvas,
         uiController
     });
 }
@@ -159,7 +150,7 @@ function setupEventListeners() {
         if (state.line.selected) {
             const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
             state.line.thicknesses[key][state.line.selected.index] = thickness;
-            renderer.redraw();
+            canvas.redraw();
         }
     });
     
@@ -174,7 +165,7 @@ function setupEventListeners() {
         if (state.line.selected) {
             const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
             state.line.colors[key][state.line.selected.index] = e.target.value;
-            renderer.redraw();
+            canvas.redraw();
         }
     });
     
@@ -265,7 +256,7 @@ function setupEventListeners() {
         state.cell.merged = [];
         uiController.updateSelectedLineUI();
         uiController.updateCellButtons();
-        renderer.clear();
+        canvas.clear();
         uiController.updateStatus('준비 완료');
     });
     
@@ -281,24 +272,12 @@ function setupEventListeners() {
     });
 }
 
-// ============================================================================
-// 초기화
-// ============================================================================
 function initialize() {
-    // 의존성 주입
     setupDependencies();
-    
-    // Canvas 초기화
-    renderer.clear();
-    uiController.updateStatus('준비 완료');
-    
-    // 이벤트 리스너 등록
+    canvas.clear();
     setupEventListeners();
 }
 
-// ============================================================================
-// 앱 시작
-// ============================================================================
 initialize();
 
 // ctx를 전역에 노출 (api.js에서 사용)

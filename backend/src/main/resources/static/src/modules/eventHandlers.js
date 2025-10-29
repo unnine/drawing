@@ -60,12 +60,21 @@ export const eventHandlers = {
         
         // 표 내부 클릭
         if (tableManager.isInside(x, y)) {
+            // 편집 중인 셀이 있고, 다른 셀을 클릭한 경우 편집 완료
+            if (state.cellEdit.isEditing) {
+                const clickedCell = tableManager.findCell(x, y);
+                if (clickedCell &&
+                    (clickedCell.row !== state.cellEdit.row || clickedCell.col !== state.cellEdit.col)) {
+                    await cellEditManager.finishEdit();
+                }
+            }
+
             if (!state.tableControl.isFocused) {
                 state.tableControl.isFocused = true;
                 renderer.redraw();
                 uiController.updateStatus(`표 선택됨: ${state.table.rows}x${state.table.cols}`);
             }
-            
+
             // Shift 키 + 클릭: 셀 선택 (경계선이 아닐 때만)
             if (e.shiftKey) {
                 // 셀 편집 중이면 편집 완료
@@ -262,15 +271,21 @@ export const eventHandlers = {
         const rect = elements.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        
+
         // 표 내부 더블클릭: 셀 편집
         if (tableManager.isInside(x, y)) {
             const cell = tableManager.findCell(x, y);
             if (cell) {
-                // 셀 편집 시작 전 셀 선택 해제 (상호 배타적)
+                // 셀 편집 시작 전 표 포커스와 셀 선택 해제 (상호 배타적)
+                state.tableControl.isFocused = false;
+
                 if (state.cell.selected.length > 0) {
                     cellManager.clearSelection();
                 }
+
+                // 표 포커스 해제 상태를 즉시 렌더링
+                renderer.redraw();
+
                 cellEditManager.startEdit(cell.row, cell.col);
             }
         }
