@@ -96,10 +96,25 @@ export const tableManager = {
     // 텍스트-표 연결 업데이트
     updateTextAssociations() {
         state.drawing.texts.forEach(textItem => {
-            const cell = this.findCell(textItem.x, textItem.y);
-            textItem.isInTable = !!cell;
-            textItem.cellRow = cell?.row ?? null;
-            textItem.cellCol = cell?.col ?? null;
+            // 이미 셀에 속한 텍스트는 cellRow/cellCol 유지 (절대 좌표 무시)
+            if (textItem.isInTable && textItem.cellRow !== null && textItem.cellCol !== null) {
+                // 해당 셀이 여전히 존재하는지 확인
+                const cell = state.table.cells.find(c => c.row === textItem.cellRow && c.col === textItem.cellCol);
+                if (cell) {
+                    // 셀이 존재하면 연결 유지
+                    return;
+                }
+                // 셀이 없으면 (표 크기가 줄어든 경우) isInTable을 false로
+                textItem.isInTable = false;
+                textItem.cellRow = null;
+                textItem.cellCol = null;
+            } else {
+                // 새로운 텍스트이거나 표 외부 텍스트인 경우 위치 기반으로 판단
+                const cell = this.findCell(textItem.x, textItem.y);
+                textItem.isInTable = !!cell;
+                textItem.cellRow = cell?.row ?? null;
+                textItem.cellCol = cell?.col ?? null;
+            }
         });
     },
     

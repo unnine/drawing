@@ -503,141 +503,111 @@ body {
 
 /* 셀 서식 팝업 */
 .cell-format-popup {
-    min-width: 400px;
-    max-width: 450px;
+    min-width: 200px;
+    max-width: 220px;
     padding: 16px;
 }
 
 .cell-format-popup h3 {
-    margin: 0 0 12px 0;
-    font-size: 16px;
+    margin: 0 0 14px 0;
+    font-size: 17px;
 }
 
-.cell-format-popup .popup-form {
-    position: relative;
+/* 서식 섹션 */
+.format-section {
+    margin-bottom: 14px;
 }
 
-/* 중앙 구분선 */
-.cell-format-popup .popup-form::before {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: var(--border-color);
-    transform: translateX(-0.5px);
-}
-
-/* 행/열 레이아웃 */
-.format-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 10px;
-}
-
-.format-row:first-child {
-    margin-bottom: 6px;
-}
-
-.format-col {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.format-col:first-child {
-    padding-right: 8px;
-}
-
-.format-col:last-child {
-    padding-left: 8px;
-}
-
-.format-col h4 {
-    margin: 0;
-    color: var(--color-text);
-    font-size: 13px;
-    font-weight: 600;
-}
-
-/* 패딩 입력 */
-.padding-group {
-    display: flex;
-    flex-direction: row;
-    gap: 6px;
-}
-
-.padding-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-}
-
-.padding-field label {
-    font-size: 11px;
-    color: var(--color-text-light);
-    margin: 0;
-}
-
-.padding-field input {
-    width: 100%;
-    padding: 4px 6px;
-    border: var(--border-width) solid var(--border-color);
+.format-section-title {
     font-size: 12px;
-    text-align: center;
-    height: 28px;
-    box-sizing: border-box;
+    font-weight: 600;
+    color: var(--color-text);
+    margin-bottom: 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-color);
 }
 
-.align-label {
-    font-size: 11px;
-    color: var(--color-text-light);
+/* 패딩 그리드 레이아웃 (2x2) */
+.padding-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 12px;
 }
 
-.align-buttons {
+.padding-item {
     display: flex;
-    gap: 4px;
+    flex-direction: column;
+    gap: 5px;
 }
 
-.align-option {
+.padding-item label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-text);
+    margin: 0;
+}
+
+.input-with-unit {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 4px;
-    cursor: pointer;
-    padding: 4px 6px;
+    gap: 3px;
     border: var(--border-width) solid var(--border-color);
-    background: var(--bg-secondary);
-    transition: all 0.2s ease;
-    flex: 1;
-    height: 28px;
-    box-sizing: border-box;
-}
-
-.align-option:hover {
-    border-color: var(--color-primary);
+    padding: 4px 2px 4px 10px;
     background: var(--bg-primary);
 }
 
-.align-option input[type="radio"] {
-    margin: 0;
-    cursor: pointer;
-    width: 12px;
-    height: 12px;
+.input-with-unit:focus-within {
+    border-color: var(--color-primary);
+    outline: none;
 }
 
-.align-option input[type="radio"]:checked + span {
-    color: var(--color-primary);
+.input-with-unit input {
+    flex: 1;
+    min-width: 18px;
+    max-width: 42px;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    text-align: right;
+    padding: 0;
+    background: transparent;
+}
+
+.input-with-unit .unit {
+    font-size: 10px;
+    color: var(--color-text-light);
+    flex-shrink: 0;
+}
+
+/* 정렬 서브메뉴 */
+.align-submenu {
+    min-width: 180px;
+}
+
+.align-section {
+    padding: 4px 0;
+}
+
+.align-section-title {
+    font-size: 11px;
+    color: var(--color-text-light);
+    padding: 4px 12px;
     font-weight: 600;
 }
 
-.align-option span {
-    font-size: 12px;
-    user-select: none;
+.align-item {
+    padding: 8px 16px;
 }
+
+.align-item.active {
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+}
+
+.align-item:hover {
+    background: var(--color-hover);
+}
+
 
 .popup-buttons {
     display: flex;

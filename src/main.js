@@ -65,6 +65,22 @@ function setupEventListeners() {
             cellEditManager.handleKeyInput(e);
         }
     });
+
+    // Shift 키를 떼면 경계선 선택 해제 (또는 플래그 설정)
+    document.addEventListener('keyup', e => {
+        if (e.key === 'Shift' && state.line.selected) {
+            if (state.line.isResizing) {
+                // 리사이징 중이면 플래그만 설정 (mouseUp에서 처리)
+                state.line.shiftReleasedDuringResize = true;
+            } else {
+                // 리사이징 중이 아니면 즉시 해제
+                state.line.selected = null;
+                uiController.updateSelectedLineUI();
+                canvas.redraw();
+                uiController.updateStatus('경계선 선택 해제');
+            }
+        }
+    });
     
     // 우클릭 컨텍스트 메뉴
     elements.canvas.addEventListener('contextmenu', e => {
@@ -228,14 +244,32 @@ function setupEventListeners() {
         });
     });
     
-    // 정렬 라디오 버튼 실시간 적용
-    document.querySelectorAll('input[name="horizontalAlign"], input[name="verticalAlign"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-            contextMenuManager.updateCellFormatRealtime();
+    // 정렬 메뉴 아이템 클릭
+    document.querySelectorAll('.align-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const alignType = item.dataset.alignType; // 'horizontal' or 'vertical'
+            const alignValue = item.dataset.alignValue; // 'left', 'center', 'right', 'top', 'middle', 'bottom'
+
+            if (alignType === 'horizontal') {
+                state.cellFormat.horizontalAlign = alignValue;
+            } else if (alignType === 'vertical') {
+                state.cellFormat.verticalAlign = alignValue;
+            }
+
+            // 현재 활성 표시 업데이트
+            document.querySelectorAll(`.align-item[data-align-type="${alignType}"]`).forEach(el => {
+                el.classList.remove('active');
+            });
+            item.classList.add('active');
+
+            // 즉시 렌더링 반영
+            canvas.redraw();
+            contextMenuManager.hide();
+            uiController.updateStatus(`정렬 변경: ${alignType === 'horizontal' ? '가로' : '세로'} - ${alignValue}`);
         });
     });
-    
-    // 셀 서식 컨텍스트 메뉴 아이템
+
+    // 셀 패딩 컨텍스트 메뉴 아이템
     document.getElementById('ctxCellFormat').addEventListener('click', () => {
         contextMenuManager.hide();
         contextMenuManager.showCellFormatPopup();

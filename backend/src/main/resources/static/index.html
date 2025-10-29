@@ -36,6 +36,37 @@
                     <span>분할</span>
                 </div>
                 <div class="context-menu-divider"></div>
+                <div class="context-menu-item has-submenu" id="ctxAlignMenuParent">
+                    <span>정렬</span>
+                    <span class="arrow">▶</span>
+                    <div class="context-submenu align-submenu">
+                        <div class="align-section">
+                            <div class="align-section-title">가로</div>
+                            <div class="context-menu-item align-item" data-align-type="horizontal" data-align-value="left">
+                                <span>◀ 왼쪽</span>
+                            </div>
+                            <div class="context-menu-item align-item" data-align-type="horizontal" data-align-value="center">
+                                <span>▬ 가운데</span>
+                            </div>
+                            <div class="context-menu-item align-item" data-align-type="horizontal" data-align-value="right">
+                                <span>▶ 오른쪽</span>
+                            </div>
+                        </div>
+                        <div class="context-menu-divider"></div>
+                        <div class="align-section">
+                            <div class="align-section-title">세로</div>
+                            <div class="context-menu-item align-item" data-align-type="vertical" data-align-value="top">
+                                <span>▲ 위</span>
+                            </div>
+                            <div class="context-menu-item align-item" data-align-type="vertical" data-align-value="middle">
+                                <span>▬ 가운데</span>
+                            </div>
+                            <div class="context-menu-item align-item" data-align-type="vertical" data-align-value="bottom">
+                                <span>▼ 아래</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div class="context-menu-item" id="ctxCellFormat">
                     <span>셀 서식</span>
                 </div>
@@ -132,81 +163,42 @@
         <div class="popup-content cell-format-popup">
             <h3>셀 서식</h3>
             <div class="popup-form">
-                <div class="format-row">
-                    <div class="format-col">
-                        <h4>패딩</h4>
-                    </div>
-                    <div class="format-col">
-                        <h4>정렬</h4>
-                    </div>
-                </div>
-                
-                <div class="format-row">
-                    <div class="format-col">
-                        <div class="padding-group">
-                            <div class="padding-field">
-                                <label>상</label>
+                <div class="format-section">
+                    <div class="format-section-title">패딩 (Padding)</div>
+                    <div class="padding-grid">
+                        <div class="padding-item">
+                            <label for="paddingTop">위</label>
+                            <div class="input-with-unit">
                                 <input type="number" id="paddingTop" min="0" max="50" value="5">
+                                <span class="unit">px</span>
                             </div>
-                            <div class="padding-field">
-                                <label>우</label>
+                        </div>
+                        <div class="padding-item">
+                            <label for="paddingRight">오른쪽</label>
+                            <div class="input-with-unit">
                                 <input type="number" id="paddingRight" min="0" max="50" value="5">
+                                <span class="unit">px</span>
                             </div>
                         </div>
-                    </div>
-                    <div class="format-col">
-                        <span class="align-label">가로</span>
-                        <div class="align-buttons">
-                            <label class="align-option">
-                                <input type="radio" name="horizontalAlign" value="left" checked>
-                                <span>좌</span>
-                            </label>
-                            <label class="align-option">
-                                <input type="radio" name="horizontalAlign" value="center">
-                                <span>중</span>
-                            </label>
-                            <label class="align-option">
-                                <input type="radio" name="horizontalAlign" value="right">
-                                <span>우</span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="format-row">
-                    <div class="format-col">
-                        <div class="padding-group">
-                            <div class="padding-field">
-                                <label>하</label>
+                        <div class="padding-item">
+                            <label for="paddingBottom">아래</label>
+                            <div class="input-with-unit">
                                 <input type="number" id="paddingBottom" min="0" max="50" value="5">
-                            </div>
-                            <div class="padding-field">
-                                <label>좌</label>
-                                <input type="number" id="paddingLeft" min="0" max="50" value="5">
+                                <span class="unit">px</span>
                             </div>
                         </div>
-                    </div>
-                    <div class="format-col">
-                        <span class="align-label">세로</span>
-                        <div class="align-buttons">
-                            <label class="align-option">
-                                <input type="radio" name="verticalAlign" value="top" checked>
-                                <span>상</span>
-                            </label>
-                            <label class="align-option">
-                                <input type="radio" name="verticalAlign" value="middle">
-                                <span>중</span>
-                            </label>
-                            <label class="align-option">
-                                <input type="radio" name="verticalAlign" value="bottom">
-                                <span>하</span>
-                            </label>
+                        <div class="padding-item">
+                            <label for="paddingLeft">왼쪽</label>
+                            <div class="input-with-unit">
+                                <input type="number" id="paddingLeft" min="0" max="50" value="5">
+                                <span class="unit">px</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="popup-buttons">
-                <button id="cellFormatConfirm" class="btn btn-primary">닫기</button>
+                <button id="cellFormatConfirm" class="btn btn-primary">확인</button>
                 <button id="cellFormatCancel" class="btn">취소</button>
             </div>
         </div>

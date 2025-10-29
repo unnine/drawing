@@ -1,12 +1,7 @@
-// ============================================================================
-// 메인 애플리케이션 - 모듈 통합 및 초기화
-// ============================================================================
-
-// 모든 모듈 import
 import { MODES } from './modules/constants.js';
 import { state } from './modules/state.js';
 import { elements, ctx } from './modules/elements.js';
-import { renderer, setCellManager as setRendererCellManager } from './modules/renderer.js';
+import { canvas } from './modules/canvas.js';
 import { tableManager } from './modules/tableManager.js';
 import { cellManager, setDependencies as setCellManagerDeps } from './modules/cellManager.js';
 import { cellEditManager, setDependencies as setCellEditManagerDeps } from './modules/cellEditManager.js';
@@ -16,18 +11,14 @@ import { uiController } from './modules/uiController.js';
 import { contextMenuManager, setDependencies as setContextMenuManagerDeps } from './modules/contextMenuManager.js';
 import { api, setDependencies as setApiDeps } from './modules/api.js';
 
-// ============================================================================
-// 의존성 주입
-// ============================================================================
 function setupDependencies() {
-    // renderer에 cellManager 주입
-    setRendererCellManager(cellManager);
+    canvas.initialize(cellManager);
     
     // cellManager에 의존성 주입
-    setCellManagerDeps(renderer, uiController);
+    setCellManagerDeps(canvas, uiController);
     
     // cellEditManager에 의존성 주입
-    setCellEditManagerDeps(renderer, cellManager);
+    setCellEditManagerDeps(canvas, cellManager);
     
     // drawingManager에 의존성 주입
     setDrawingManagerDeps(tableManager, cellManager);
@@ -38,20 +29,20 @@ function setupDependencies() {
         cellManager,
         cellEditManager,
         drawingManager,
-        renderer,
+        renderer: canvas,
         uiController
     });
     
     // contextMenuManager에 의존성 주입
     setContextMenuManagerDeps({
         cellManager,
-        renderer,
+        renderer: canvas,
         uiController
     });
     
     // api에 의존성 주입
     setApiDeps({
-        renderer,
+        renderer: canvas,
         uiController
     });
 }
@@ -72,6 +63,22 @@ function setupEventListeners() {
         if (state.cellEdit.isEditing) {
             e.preventDefault();
             cellEditManager.handleKeyInput(e);
+        }
+    });
+
+    // Shift 키를 떼면 경계선 선택 해제 (또는 플래그 설정)
+    document.addEventListener('keyup', e => {
+        if (e.key === 'Shift' && state.line.selected) {
+            if (state.line.isResizing) {
+                // 리사이징 중이면 플래그만 설정 (mouseUp에서 처리)
+                state.line.shiftReleasedDuringResize = true;
+            } else {
+                // 리사이징 중이 아니면 즉시 해제
+                state.line.selected = null;
+                uiController.updateSelectedLineUI();
+                canvas.redraw();
+                uiController.updateStatus('경계선 선택 해제');
+            }
         }
     });
     
@@ -159,7 +166,7 @@ function setupEventListeners() {
         if (state.line.selected) {
             const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
             state.line.thicknesses[key][state.line.selected.index] = thickness;
-            renderer.redraw();
+            canvas.redraw();
         }
     });
     
@@ -174,7 +181,7 @@ function setupEventListeners() {
         if (state.line.selected) {
             const key = state.line.selected.type === 'row' ? 'rows' : 'cols';
             state.line.colors[key][state.line.selected.index] = e.target.value;
-            renderer.redraw();
+            canvas.redraw();
         }
     });
     
@@ -237,14 +244,32 @@ function setupEventListeners() {
         });
     });
     
-    // 정렬 라디오 버튼 실시간 적용
-    document.querySelectorAll('input[name="horizontalAlign"], input[name="verticalAlign"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-            contextMenuManager.updateCellFormatRealtime();
+    // 정렬 메뉴 아이템 클릭
+    document.querySelectorAll('.align-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const alignType = item.dataset.alignType; // 'horizontal' or 'vertical'
+            const alignValue = item.dataset.alignValue; // 'left', 'center', 'right', 'top', 'middle', 'bottom'
+
+            if (alignType === 'horizontal') {
+                state.cellFormat.horizontalAlign = alignValue;
+            } else if (alignType === 'vertical') {
+                state.cellFormat.verticalAlign = alignValue;
+            }
+
+            // 현재 활성 표시 업데이트
+            document.querySelectorAll(`.align-item[data-align-type="${alignType}"]`).forEach(el => {
+                el.classList.remove('active');
+            });
+            item.classList.add('active');
+
+            // 즉시 렌더링 반영
+            canvas.redraw();
+            contextMenuManager.hide();
+            uiController.updateStatus(`정렬 변경: ${alignType === 'horizontal' ? '가로' : '세로'} - ${alignValue}`);
         });
     });
-    
-    // 셀 서식 컨텍스트 메뉴 아이템
+
+    // 셀 패딩 컨텍스트 메뉴 아이템
     document.getElementById('ctxCellFormat').addEventListener('click', () => {
         contextMenuManager.hide();
         contextMenuManager.showCellFormatPopup();
@@ -265,7 +290,7 @@ function setupEventListeners() {
         state.cell.merged = [];
         uiController.updateSelectedLineUI();
         uiController.updateCellButtons();
-        renderer.clear();
+        canvas.clear();
         uiController.updateStatus('준비 완료');
     });
     
@@ -281,24 +306,12 @@ function setupEventListeners() {
     });
 }
 
-// ============================================================================
-// 초기화
-// ============================================================================
 function initialize() {
-    // 의존성 주입
     setupDependencies();
-    
-    // Canvas 초기화
-    renderer.clear();
-    uiController.updateStatus('준비 완료');
-    
-    // 이벤트 리스너 등록
+    canvas.clear();
     setupEventListeners();
 }
 
-// ============================================================================
-// 앱 시작
-// ============================================================================
 initialize();
 
 // ctx를 전역에 노출 (api.js에서 사용)

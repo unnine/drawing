@@ -2,6 +2,7 @@ import { CONSTANTS, MODES } from './constants.js';
 import { state } from './state.js';
 import { utils } from './utils.js';
 import { elements, ctx } from './elements.js';
+import { tableManager } from './tableManager.js';
 
 function Canvas() {
     this.cellManager;
@@ -86,7 +87,7 @@ function Canvas() {
                     const segmentEndY = segmentStartY + rowHeights[row];
                     
                     // 이 세그먼트가 병합된 셀 내부가 아니면 그리기
-                    if (!cellManager.isVerticalLineInsideMerge(i, row)) {
+                    if (!this.cellManager.isVerticalLineInsideMerge(i, row)) {
                         ctx.beginPath();
                         ctx.moveTo(currentX, segmentStartY);
                         ctx.lineTo(currentX, segmentEndY);
@@ -125,7 +126,7 @@ function Canvas() {
                     const segmentEndX = segmentStartX + colWidths[col];
                     
                     // 이 세그먼트가 병합된 셀 내부가 아니면 그리기
-                    if (!cellManager.isHorizontalLineInsideMerge(i, col)) {
+                    if (!this.cellManager.isHorizontalLineInsideMerge(i, col)) {
                         ctx.beginPath();
                         ctx.moveTo(segmentStartX, currentY);
                         ctx.lineTo(segmentEndX, currentY);
@@ -163,7 +164,7 @@ function Canvas() {
             if (!cell) return;
             
             // 병합된 셀인지 확인
-            const mergedGroup = cellManager.getMergedGroup(selected.row, selected.col);
+            const mergedGroup = this.cellManager.getMergedGroup(selected.row, selected.col);
             
             if (mergedGroup) {
                 // 병합된 셀 - 그룹 단위로 처리
@@ -275,7 +276,7 @@ function Canvas() {
                 }
                 
                 // 병합된 셀인 경우 전체 영역 계산
-                const mergedGroup = cellManager.getMergedGroup(item.cellRow, item.cellCol);
+                const mergedGroup = this.cellManager.getMergedGroup(item.cellRow, item.cellCol);
                 let cellX = cell.x;
                 let cellY = cell.y;
                 let cellWidth = cell.width;
@@ -333,13 +334,20 @@ function Canvas() {
                 } else { // bottom
                     textY = contentY + contentHeight - totalTextHeight + lineHeight * 0.8;
                 }
-                
+
+                // 셀 영역으로 클리핑 (텍스트가 셀 밖으로 나가지 않도록)
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cellX, cellY, cellWidth, cellHeight);
+                ctx.clip();
+
                 // 각 줄 그리기
                 lines.forEach((line, index) => {
                     ctx.fillText(line, textX, textY + index * lineHeight);
                 });
-                
-                // 기본값으로 복원
+
+                // 클리핑 해제 및 기본값으로 복원
+                ctx.restore();
                 ctx.textAlign = 'left';
             } else {
                 // 일반 텍스트 (테이블 외부)
@@ -352,24 +360,24 @@ function Canvas() {
     
     this.drawEditingCell = function() {
         if (!state.cellEdit.isEditing) return;
-        
-        const cell = state.table.cells.find(c => 
+
+        const cell = state.table.cells.find(c =>
             c.row === state.cellEdit.row && c.col === state.cellEdit.col
         );
         if (!cell) return;
-        
+
         // 병합된 셀인 경우 전체 영역 계산
-        const mergedGroup = cellManager.getMergedGroup(state.cellEdit.row, state.cellEdit.col);
+        const mergedGroup = this.cellManager.getMergedGroup(state.cellEdit.row, state.cellEdit.col);
         let cellX, cellY, cellWidth, cellHeight;
-        
+
         if (mergedGroup) {
-            const startCell = state.table.cells.find(c => 
+            const startCell = state.table.cells.find(c =>
                 c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
             );
-            const endCell = state.table.cells.find(c => 
+            const endCell = state.table.cells.find(c =>
                 c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
             );
-            
+
             if (startCell && endCell) {
                 cellX = startCell.x;
                 cellY = startCell.y;
@@ -382,49 +390,182 @@ function Canvas() {
             cellWidth = cell.width;
             cellHeight = cell.height;
         }
-        
+
+        // 텍스트 크기 측정 및 자동 조정
+        ctx.font = `${state.settings.fontSize}px Arial`;
+        const padding = state.cellFormat;
+        const lines = state.cellEdit.text.split('\n');
+        const lineHeight = state.settings.fontSize * 1.4;
+
+        // 필요한 너비 계산 (가장 긴 줄 기준)
+        let maxTextWidth = 0;
+        lines.forEach(line => {
+            const textWidth = ctx.measureText(line).width;
+            if (textWidth > maxTextWidth) {
+                maxTextWidth = textWidth;
+            }
+        });
+
+        // 필요한 높이 계산
+        const requiredHeight = lines.length * lineHeight + padding.paddingTop + padding.paddingBottom;
+        const requiredWidth = maxTextWidth + padding.paddingLeft + padding.paddingRight;
+
+        // 셀 크기 자동 조정 (편집 시작 시점의 크기를 최소값으로)
+        let needsRecalculation = false;
+
+        // 편집 시작 시점의 크기를 최소값으로 사용
+        const minWidth = state.cellEdit.initialColWidth || 50;
+        const minHeight = state.cellEdit.initialRowHeight || 30;
+
+        // 너비 조정 - 필요한 너비가 현재 크기보다 클 때만 확장, 축소 시 초기 크기까지만
+        if (mergedGroup) {
+            // 병합된 셀: 비례적으로 각 열의 너비 조정
+            const colSpan = mergedGroup.endCol - mergedGroup.startCol + 1;
+            const currentTotalWidth = state.table.colWidths.slice(mergedGroup.startCol, mergedGroup.endCol + 1).reduce((sum, w) => sum + w, 0);
+
+            if (requiredWidth > currentTotalWidth) {
+                // 확장 필요: 초과분을 각 열에 분배
+                const targetWidthPerCol = requiredWidth / colSpan;
+                for (let col = mergedGroup.startCol; col <= mergedGroup.endCol; col++) {
+                    state.table.colWidths[col] = targetWidthPerCol;
+                }
+                needsRecalculation = true;
+            } else if (requiredWidth < currentTotalWidth && currentTotalWidth > minWidth) {
+                // 축소 가능: 초기 크기까지만 축소
+                const targetWidth = Math.max(requiredWidth, minWidth);
+                const targetWidthPerCol = targetWidth / colSpan;
+                for (let col = mergedGroup.startCol; col <= mergedGroup.endCol; col++) {
+                    state.table.colWidths[col] = targetWidthPerCol;
+                }
+                needsRecalculation = true;
+            }
+        } else {
+            // 일반 셀: 해당 열의 너비 조정
+            const currentWidth = state.table.colWidths[state.cellEdit.col];
+
+            if (requiredWidth > currentWidth) {
+                // 확장 필요
+                state.table.colWidths[state.cellEdit.col] = requiredWidth;
+                needsRecalculation = true;
+            } else if (requiredWidth < currentWidth && currentWidth > minWidth) {
+                // 축소 가능: 초기 크기까지만 축소
+                const targetWidth = Math.max(requiredWidth, minWidth);
+                if (Math.abs(currentWidth - targetWidth) > 1) {
+                    state.table.colWidths[state.cellEdit.col] = targetWidth;
+                    needsRecalculation = true;
+                }
+            }
+        }
+
+        // 높이 조정 - 필요한 높이가 현재 크기보다 클 때만 확장, 축소 시 초기 크기까지만
+        if (mergedGroup) {
+            // 병합된 셀: 비례적으로 각 행의 높이 조정
+            const rowSpan = mergedGroup.endRow - mergedGroup.startRow + 1;
+            const currentTotalHeight = state.table.rowHeights.slice(mergedGroup.startRow, mergedGroup.endRow + 1).reduce((sum, h) => sum + h, 0);
+
+            if (requiredHeight > currentTotalHeight) {
+                // 확장 필요: 초과분을 각 행에 분배
+                const targetHeightPerRow = requiredHeight / rowSpan;
+                for (let row = mergedGroup.startRow; row <= mergedGroup.endRow; row++) {
+                    state.table.rowHeights[row] = targetHeightPerRow;
+                }
+                needsRecalculation = true;
+            } else if (requiredHeight < currentTotalHeight && currentTotalHeight > minHeight) {
+                // 축소 가능: 초기 크기까지만 축소
+                const targetHeight = Math.max(requiredHeight, minHeight);
+                const targetHeightPerRow = targetHeight / rowSpan;
+                for (let row = mergedGroup.startRow; row <= mergedGroup.endRow; row++) {
+                    state.table.rowHeights[row] = targetHeightPerRow;
+                }
+                needsRecalculation = true;
+            }
+        } else {
+            // 일반 셀: 해당 행의 높이 조정
+            const currentHeight = state.table.rowHeights[state.cellEdit.row];
+
+            if (requiredHeight > currentHeight) {
+                // 확장 필요
+                state.table.rowHeights[state.cellEdit.row] = requiredHeight;
+                needsRecalculation = true;
+            } else if (requiredHeight < currentHeight && currentHeight > minHeight) {
+                // 축소 가능: 초기 크기까지만 축소
+                const targetHeight = Math.max(requiredHeight, minHeight);
+                if (Math.abs(currentHeight - targetHeight) > 1) {
+                    state.table.rowHeights[state.cellEdit.row] = targetHeight;
+                    needsRecalculation = true;
+                }
+            }
+        }
+
+        // 셀 크기가 변경되었으면 재계산
+        if (needsRecalculation) {
+            tableManager.recalculateCells();
+
+            // 업데이트된 셀 정보 다시 가져오기
+            if (mergedGroup) {
+                const startCell = state.table.cells.find(c =>
+                    c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
+                );
+                const endCell = state.table.cells.find(c =>
+                    c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
+                );
+
+                if (startCell && endCell) {
+                    cellX = startCell.x;
+                    cellY = startCell.y;
+                    cellWidth = (endCell.x + endCell.width) - startCell.x;
+                    cellHeight = (endCell.y + endCell.height) - startCell.y;
+                }
+            } else {
+                const updatedCell = state.table.cells.find(c =>
+                    c.row === state.cellEdit.row && c.col === state.cellEdit.col
+                );
+                if (updatedCell) {
+                    cellX = updatedCell.x;
+                    cellY = updatedCell.y;
+                    cellWidth = updatedCell.width;
+                    cellHeight = updatedCell.height;
+                }
+            }
+        }
+
         // 셀 하이라이트
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
-        
+
         ctx.strokeStyle = CONSTANTS.COLORS.PRIMARY;
         ctx.lineWidth = 2;
         ctx.strokeRect(cellX, cellY, cellWidth, cellHeight);
-        
+
         // 텍스트 그리기
-        const padding = state.cellFormat;
         const textX = cellX + padding.paddingLeft;
         const textY = cellY + padding.paddingTop + state.settings.fontSize;
-        
-        ctx.font = `${state.settings.fontSize}px Arial`;
+
         ctx.fillStyle = state.settings.color;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        
-        const lines = state.cellEdit.text.split('\n');
-        const lineHeight = state.settings.fontSize * 1.4;
-        
+
         lines.forEach((line, index) => {
             ctx.fillText(line, textX, textY + index * lineHeight);
         });
-        
+
         // 커서 그리기
         if (state.cellEdit.cursorVisible) {
             // 커서 위치까지의 텍스트 길이 계산
             const textBeforeCursor = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
             const lastNewlineIndex = textBeforeCursor.lastIndexOf('\n');
-            
+
             let currentLine = 0;
             let textInCurrentLine = textBeforeCursor;
-            
+
             if (lastNewlineIndex !== -1) {
                 currentLine = textBeforeCursor.split('\n').length - 1;
                 textInCurrentLine = textBeforeCursor.substring(lastNewlineIndex + 1);
             }
-            
+
             const cursorX = textX + ctx.measureText(textInCurrentLine).width;
             const cursorY = textY + currentLine * lineHeight - state.settings.fontSize;
-            
+
             ctx.strokeStyle = state.settings.color;
             ctx.lineWidth = 2;
             ctx.beginPath();

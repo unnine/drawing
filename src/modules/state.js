@@ -36,6 +36,7 @@ export const state = {
         selected: null,
         thicknesses: { rows: {}, cols: {} },
         colors: { rows: {}, cols: {} },
+        shiftReleasedDuringResize: false,  // 리사이징 중 Shift를 뗐는지 추적
     },
 
     cell: {
@@ -69,6 +70,8 @@ export const state = {
         cursorPosition: 0,
         cursorVisible: true,
         cursorInterval: null,
+        initialColWidth: null,   // 편집 시작 시점의 열 너비
+        initialRowHeight: null,  // 편집 시작 시점의 행 높이
     },
     
     cellFormat: {

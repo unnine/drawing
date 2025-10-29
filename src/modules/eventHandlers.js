@@ -221,7 +221,15 @@ export const eventHandlers = {
             state.line.isResizing = false;
             state.line.type = null;
             state.line.index = -1;
-            if (state.line.selected) {
+
+            // 리사이징 중 Shift를 뗐으면 선택 해제
+            if (state.line.shiftReleasedDuringResize) {
+                state.line.selected = null;
+                state.line.shiftReleasedDuringResize = false;
+                uiController.updateSelectedLineUI();
+                renderer.redraw();
+                uiController.updateStatus('경계선 리사이징 완료 및 선택 해제');
+            } else if (state.line.selected) {
                 uiController.updateStatus(`경계선 선택됨 (${state.line.selected.type === 'row' ? '행' : '열'} ${state.line.selected.index}) - 두께/색상 조절 가능`);
             }
             return;
@@ -431,22 +439,43 @@ export const eventHandlers = {
         const rect = elements.canvas.getBoundingClientRect();
         const endX = e.clientX - rect.left;
         const endY = e.clientY - rect.top;
-        
+
         const width = endX - state.tableControl.startX;
         const height = endY - state.tableControl.startY;
-        
+
         if (Math.abs(width) > CONSTANTS.TABLE.MIN_SIZE && Math.abs(height) > CONSTANTS.TABLE.MIN_SIZE) {
             const finalX = width > 0 ? state.tableControl.startX : endX;
             const finalY = height > 0 ? state.tableControl.startY : endY;
             const finalWidth = Math.abs(width);
             const finalHeight = Math.abs(height);
-            
+
+            // rows/cols가 설정되지 않았으면 기본값 사용 (팝업 없이 드래그 생성 시)
+            if (!state.table.rows || !state.table.cols || state.table.rows === 0 || state.table.cols === 0) {
+                // 크기에 따라 적절한 행/열 수 계산 (최소 2, 최대 10)
+                const estimatedCols = Math.max(2, Math.min(10, Math.floor(finalWidth / 100)));
+                const estimatedRows = Math.max(2, Math.min(10, Math.floor(finalHeight / 80)));
+                state.table.rows = estimatedRows;
+                state.table.cols = estimatedCols;
+                console.log('🔄 자동 계산된 표 크기:', { rows: estimatedRows, cols: estimatedCols, width: finalWidth, height: finalHeight });
+            }
+
+            console.log('📊 표 생성 시작:', { x: finalX, y: finalY, width: finalWidth, height: finalHeight, rows: state.table.rows, cols: state.table.cols });
+
             tableManager.update(finalX, finalY, finalWidth, finalHeight);
+
+            console.log('📊 표 생성 완료:', {
+                cells: state.table.cells.length,
+                colWidths: state.table.colWidths,
+                rowHeights: state.table.rowHeights,
+                tableWidth: state.table.width,
+                tableHeight: state.table.height
+            });
+
             state.tableControl.isFocused = true;
-            
+
             // 표 생성 완료 후 기본 모드로 전환
             state.currentMode = MODES.NONE;
-            
+
             renderer.redraw();
             uiController.updateStatus(`${state.table.rows}x${state.table.cols} 표가 생성되었습니다.`);
         } else {

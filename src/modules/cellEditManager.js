@@ -19,20 +19,24 @@ export const cellEditManager = {
         if (state.cellEdit.isEditing) {
             this.finishEdit();
         }
-        
+
         const cell = state.table.cells.find(c => c.row === row && c.col === col);
         if (!cell) return;
-        
+
         // 기존 텍스트 가져오기
         const existingText = cell.text || '';
-        
+
+        // 편집 시작 시점의 크기 저장
+        state.cellEdit.initialColWidth = state.table.colWidths[col];
+        state.cellEdit.initialRowHeight = state.table.rowHeights[row];
+
         state.cellEdit.isEditing = true;
         state.cellEdit.row = row;
         state.cellEdit.col = col;
         state.cellEdit.text = existingText;
         state.cellEdit.cursorPosition = existingText.length;
         state.cellEdit.cursorVisible = true;
-        
+
         // 커서 깜박임 시작
         if (state.cellEdit.cursorInterval) {
             clearInterval(state.cellEdit.cursorInterval);
@@ -41,7 +45,7 @@ export const cellEditManager = {
             state.cellEdit.cursorVisible = !state.cellEdit.cursorVisible;
             renderer.redraw();
         }, 500);
-        
+
         renderer.redraw();
     },
     
@@ -119,25 +123,29 @@ export const cellEditManager = {
         state.cellEdit.col = null;
         state.cellEdit.text = '';
         state.cellEdit.cursorPosition = 0;
-        
+        state.cellEdit.initialColWidth = null;
+        state.cellEdit.initialRowHeight = null;
+
         renderer.redraw();
     },
-    
+
     cancelEdit() {
         if (!state.cellEdit.isEditing) return;
-        
+
         // 커서 깜박임 중지
         if (state.cellEdit.cursorInterval) {
             clearInterval(state.cellEdit.cursorInterval);
             state.cellEdit.cursorInterval = null;
         }
-        
+
         state.cellEdit.isEditing = false;
         state.cellEdit.row = null;
         state.cellEdit.col = null;
         state.cellEdit.text = '';
         state.cellEdit.cursorPosition = 0;
-        
+        state.cellEdit.initialColWidth = null;
+        state.cellEdit.initialRowHeight = null;
+
         renderer.redraw();
     },
     

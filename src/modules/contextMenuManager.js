@@ -102,17 +102,21 @@ export const contextMenuManager = {
     createTableFromPopup() {
         const rows = parseInt(elements.popup.rows.value);
         const cols = parseInt(elements.popup.cols.value);
-        
+
+        console.log('📝 팝업에서 표 생성:', { rows, cols });
+
         if (rows > 0 && cols > 0) {
             // state에 행/열 수 저장
             state.table.rows = rows;
             state.table.cols = cols;
-            
+
             // 표 생성 모드로 전환
             state.currentMode = MODES.CREATE_TABLE;
-            
+
             this.hideTablePopup();
-            uiController.updateStatus('드래그하여 표를 그리세요');
+            uiController.updateStatus(`${rows}x${cols} 표를 드래그하여 그리세요`);
+        } else {
+            alert('행과 열은 1 이상이어야 합니다.');
         }
     },
     
@@ -122,21 +126,15 @@ export const contextMenuManager = {
             paddingTop: state.cellFormat.paddingTop,
             paddingRight: state.cellFormat.paddingRight,
             paddingBottom: state.cellFormat.paddingBottom,
-            paddingLeft: state.cellFormat.paddingLeft,
-            horizontalAlign: state.cellFormat.horizontalAlign,
-            verticalAlign: state.cellFormat.verticalAlign
+            paddingLeft: state.cellFormat.paddingLeft
         };
-        
+
         elements.cellFormatPopup.overlay.style.display = 'flex';
         elements.cellFormatPopup.paddingTop.value = state.cellFormat.paddingTop;
         elements.cellFormatPopup.paddingRight.value = state.cellFormat.paddingRight;
         elements.cellFormatPopup.paddingBottom.value = state.cellFormat.paddingBottom;
         elements.cellFormatPopup.paddingLeft.value = state.cellFormat.paddingLeft;
-        
-        // 정렬 라디오 버튼 설정
-        document.querySelector(`input[name="horizontalAlign"][value="${state.cellFormat.horizontalAlign}"]`).checked = true;
-        document.querySelector(`input[name="verticalAlign"][value="${state.cellFormat.verticalAlign}"]`).checked = true;
-        
+
         elements.cellFormatPopup.paddingTop.focus();
     },
     
@@ -155,23 +153,12 @@ export const contextMenuManager = {
     },
     
     updateCellFormatRealtime() {
-        // 실시간 적용
+        // 패딩 실시간 적용
         state.cellFormat.paddingTop = parseInt(elements.cellFormatPopup.paddingTop.value) || 0;
         state.cellFormat.paddingRight = parseInt(elements.cellFormatPopup.paddingRight.value) || 0;
         state.cellFormat.paddingBottom = parseInt(elements.cellFormatPopup.paddingBottom.value) || 0;
         state.cellFormat.paddingLeft = parseInt(elements.cellFormatPopup.paddingLeft.value) || 0;
-        
-        // 정렬 옵션 적용
-        const horizontalAlignInput = document.querySelector('input[name="horizontalAlign"]:checked');
-        const verticalAlignInput = document.querySelector('input[name="verticalAlign"]:checked');
-        
-        if (horizontalAlignInput) {
-            state.cellFormat.horizontalAlign = horizontalAlignInput.value;
-        }
-        if (verticalAlignInput) {
-            state.cellFormat.verticalAlign = verticalAlignInput.value;
-        }
-        
+
         renderer.redraw();
     }
 };
