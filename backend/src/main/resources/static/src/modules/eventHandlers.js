@@ -28,7 +28,16 @@ export const eventHandlers = {
         const rect = elements.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        
+
+        // 그리기/지우개 모드: 표 관련 모든 기능 비활성화
+        if (state.currentMode === MODES.DRAW || state.currentMode === MODES.ERASE) {
+            state.isDrawing = true;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            drawingManager.startPath(x, y);
+            return;
+        }
+
         // 리사이징 핸들 체크
         const handle = tableManager.getResizeHandle(x, y);
         if (handle) {
@@ -38,7 +47,7 @@ export const eventHandlers = {
             state.tableControl.startY = y;
             return;
         }
-        
+
         // 경계선 체크 (Shift 키)
         const tableLine = tableManager.getTableLine(x, y);
         if (tableLine && e.shiftKey) {
@@ -46,7 +55,7 @@ export const eventHandlers = {
             if (state.cell.selected.length > 0) {
                 cellManager.clearSelection();
             }
-            
+
             state.line.selected = tableLine;
             state.line.isResizing = true;
             state.line.type = tableLine.type;
@@ -57,7 +66,7 @@ export const eventHandlers = {
             uiController.updateStatus(`경계선 선택됨 (${tableLine.type === 'row' ? '행' : '열'} ${tableLine.index}) - 드래그하여 크기 조절 가능`);
             return;
         }
-        
+
         // 표 내부 클릭
         if (tableManager.isInside(x, y)) {
             // 편집 중인 셀이 있고, 다른 셀을 클릭한 경우 편집 완료
@@ -81,7 +90,7 @@ export const eventHandlers = {
                 if (state.cellEdit.isEditing) {
                     await cellEditManager.finishEdit();
                 }
-                
+
                 // 경계선인지 먼저 확인
                 const tableLine = tableManager.getTableLine(x, y);
                 if (!tableLine) {
@@ -90,7 +99,7 @@ export const eventHandlers = {
                         state.line.selected = null;
                         uiController.updateSelectedLineUI();
                     }
-                    
+
                     // 경계선이 아니면 셀 선택
                     const cell = tableManager.findCell(x, y);
                     if (cell) {
@@ -238,13 +247,21 @@ export const eventHandlers = {
         if (state.tableControl.isMoving) {
             state.tableControl.isMoving = false;
             elements.canvas.style.cursor = 'move';
+
+            // 표 이동 완료 후 경로 업데이트
+            drawingManager.updatePathsForTable();
+
             uiController.updateStatus(`표 이동 완료: ${state.table.rows}x${state.table.cols}`);
             return;
         }
-        
+
         if (state.tableControl.isResizing) {
             state.tableControl.isResizing = false;
             state.tableControl.resizeHandle = null;
+
+            // 표 리사이즈 완료 후 경로 업데이트
+            drawingManager.updatePathsForTable();
+
             uiController.updateStatus(`표 크기 조절 완료: ${state.table.rows}x${state.table.cols}`);
             return;
         }
@@ -276,6 +293,11 @@ export const eventHandlers = {
     },
     
     doubleClick(e) {
+        // 그리기/지우개 모드: 더블클릭 비활성화
+        if (state.currentMode === MODES.DRAW || state.currentMode === MODES.ERASE) {
+            return;
+        }
+
         const rect = elements.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;

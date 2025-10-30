@@ -17,30 +17,59 @@ export function setDependencies(tableManagerModule, cellManagerModule) {
 export const drawingManager = {
     // 그리기 시작
     startPath(x, y) {
-        const lineWidth = state.currentMode === MODES.ERASE 
-            ? state.settings.eraserSize 
+        const lineWidth = state.currentMode === MODES.ERASE
+            ? state.settings.eraserSize
             : state.settings.lineWidth;
-            
+
         state.drawing.currentPath = {
             points: [{ x, y }],
             color: state.settings.color,
             lineWidth: lineWidth,
-            mode: state.currentMode
+            mode: state.currentMode,
+            isInTable: false,
+            tableX: null,
+            tableY: null
         };
     },
-    
+
     // 점 추가
     addPoint(x, y) {
         if (!state.drawing.currentPath) return;
         state.drawing.currentPath.points.push({ x, y });
     },
-    
+
     // 경로 저장
     savePath() {
         if (state.drawing.currentPath?.points.length > 1) {
+            const path = state.drawing.currentPath;
+
+            // 경로의 일부 점이라도 표 내부에 있는지 확인
+            const hasPointInTable = path.points.some(point =>
+                tableManager.isInside(point.x, point.y)
+            );
+
+            if (hasPointInTable) {
+                // 일부 점이라도 표 안에 있으면 전체 경로를 상대 좌표로 변환
+                path.isInTable = true;
+                path.points = path.points.map(point => ({
+                    x: point.x - state.table.x,
+                    y: point.y - state.table.y
+                }));
+            } else {
+                // 모든 점이 표 밖에 있으면 절대 좌표 유지
+                path.isInTable = false;
+            }
+
             state.drawing.paths.push(state.drawing.currentPath);
         }
         state.drawing.currentPath = null;
+    },
+
+    // 표 이동/리사이즈 시 경로 업데이트 (더 이상 필요 없음, 렌더링 시 처리)
+    updatePathsForTable() {
+        // 각 점이 이미 isInTable 플래그를 가지고 있으므로
+        // 렌더링 시 자동으로 처리됨
+        // 이 함수는 하위 호환성을 위해 유지
     },
     
     // 텍스트 추가

@@ -36,22 +36,36 @@ function Canvas() {
             if (path.points.length === 0) {
                 return;
             }
-            
+
             ctx.lineWidth = path.lineWidth;
             ctx.lineCap = 'round';
             ctx.globalCompositeOperation = path.mode === MODES.ERASE ? 'destination-out' : 'source-over';
             ctx.strokeStyle = path.color;
-            
-            ctx.beginPath();
-            ctx.moveTo(path.points[0].x, path.points[0].y);
 
-            for (let i = 1; i < path.points.length; i++) {
-                ctx.lineTo(path.points[i].x, path.points[i].y);
+            ctx.beginPath();
+
+            // 표 내부 경로: 상대 좌표를 절대 좌표로 변환
+            if (path.isInTable) {
+                const offsetX = state.table.x;
+                const offsetY = state.table.y;
+
+                ctx.moveTo(path.points[0].x + offsetX, path.points[0].y + offsetY);
+
+                for (let i = 1; i < path.points.length; i++) {
+                    ctx.lineTo(path.points[i].x + offsetX, path.points[i].y + offsetY);
+                }
+            } else {
+                // 표 외부 경로: 절대 좌표 사용
+                ctx.moveTo(path.points[0].x, path.points[0].y);
+
+                for (let i = 1; i < path.points.length; i++) {
+                    ctx.lineTo(path.points[i].x, path.points[i].y);
+                }
             }
-            
+
             ctx.stroke();
         });
-        
+
         ctx.globalCompositeOperation = 'source-over';
     }
     

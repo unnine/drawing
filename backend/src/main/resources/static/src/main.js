@@ -58,8 +58,20 @@ function setupEventListeners() {
     elements.canvas.addEventListener('mouseout', () => eventHandlers.mouseOut());
     elements.canvas.addEventListener('dblclick', e => eventHandlers.doubleClick(e));
     
-    // 키보드 이벤트 (셀 편집용)
+    // 키보드 이벤트 (셀 편집용 및 ESC 키)
     document.addEventListener('keydown', e => {
+        // ESC 키: 그리기/텍스트 모드에서 기본 모드로 전환
+        if (e.key === 'Escape') {
+            if (state.currentMode === MODES.DRAW || state.currentMode === MODES.TEXT || state.currentMode === MODES.ERASE) {
+                state.currentMode = MODES.NONE;
+                uiController.updateStatus('기본 모드');
+                uiController.updateContextMenuActiveMode();
+                canvas.redraw();
+            }
+            return;
+        }
+
+        // 셀 편집 중일 때만 키 입력 처리
         if (state.cellEdit.isEditing) {
             e.preventDefault();
             cellEditManager.handleKeyInput(e);
