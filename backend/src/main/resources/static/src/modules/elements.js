@@ -27,6 +27,22 @@ export const elements = {
         paddingLeft: document.getElementById('paddingLeft'),
         confirm: document.getElementById('cellFormatConfirm'),
         cancel: document.getElementById('cellFormatCancel')
+    },
+    labelPopup: {
+        overlay: document.getElementById('labelPopup'),
+        input: document.getElementById('labelInput'),
+        cellInfo: document.getElementById('labelCellInfo'),
+        currentLabel: document.getElementById('labelCurrentLabel'),
+        confirm: document.getElementById('labelConfirm'),
+        remove: document.getElementById('labelRemove'),
+        cancel: document.getElementById('labelCancel')
+    },
+    extractPopup: {
+        overlay: document.getElementById('extractPopup'),
+        result: document.getElementById('extractResult'),
+        copyBtn: document.getElementById('extractCopyBtn'),
+        downloadBtn: document.getElementById('extractDownloadBtn'),
+        close: document.getElementById('extractClose')
     }
 };
 

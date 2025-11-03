@@ -311,13 +311,17 @@ function Canvas() {
                     }
                 }
                 
+                // 셀별 포맷 가져오기 (없으면 기본값 사용)
+                const coordKey = `R${item.cellRow}C${item.cellCol}`;
+                const cellFormat = state.cell.formats[coordKey] || state.cellFormat;
+
                 // 패딩 적용
-                const padding = state.cellFormat;
+                const padding = cellFormat;
                 const contentX = cellX + padding.paddingLeft;
                 const contentY = cellY + padding.paddingTop;
                 const contentWidth = cellWidth - padding.paddingLeft - padding.paddingRight;
                 const contentHeight = cellHeight - padding.paddingTop - padding.paddingBottom;
-                
+
                 // 가로 정렬 설정
                 if (padding.horizontalAlign === 'left') {
                     ctx.textAlign = 'left';
@@ -326,11 +330,11 @@ function Canvas() {
                 } else if (padding.horizontalAlign === 'right') {
                     ctx.textAlign = 'right';
                 }
-                
+
                 // 세로 정렬 설정
                 let textX, textY;
                 const totalTextHeight = lines.length * lineHeight;
-                
+
                 // 가로 정렬에 따른 X 위치
                 if (padding.horizontalAlign === 'left') {
                     textX = contentX;
@@ -339,7 +343,7 @@ function Canvas() {
                 } else { // right
                     textX = contentX + contentWidth;
                 }
-                
+
                 // 세로 정렬에 따른 Y 위치 (첫 줄 기준)
                 if (padding.verticalAlign === 'top') {
                     textY = contentY + lineHeight * 0.8;
@@ -405,143 +409,11 @@ function Canvas() {
             cellHeight = cell.height;
         }
 
-        // 텍스트 크기 측정 및 자동 조정
+        // 텍스트 렌더링 준비
         ctx.font = `${state.settings.fontSize}px Arial`;
         const padding = state.cellFormat;
         const lines = state.cellEdit.text.split('\n');
         const lineHeight = state.settings.fontSize * 1.4;
-
-        // 필요한 너비 계산 (가장 긴 줄 기준)
-        let maxTextWidth = 0;
-        lines.forEach(line => {
-            const textWidth = ctx.measureText(line).width;
-            if (textWidth > maxTextWidth) {
-                maxTextWidth = textWidth;
-            }
-        });
-
-        // 필요한 높이 계산
-        const requiredHeight = lines.length * lineHeight + padding.paddingTop + padding.paddingBottom;
-        const requiredWidth = maxTextWidth + padding.paddingLeft + padding.paddingRight;
-
-        // 셀 크기 자동 조정 (편집 시작 시점의 크기를 최소값으로)
-        let needsRecalculation = false;
-
-        // 편집 시작 시점의 크기를 최소값으로 사용
-        const minWidth = state.cellEdit.initialColWidth || 50;
-        const minHeight = state.cellEdit.initialRowHeight || 30;
-
-        // 너비 조정 - 필요한 너비가 현재 크기보다 클 때만 확장, 축소 시 초기 크기까지만
-        if (mergedGroup) {
-            // 병합된 셀: 비례적으로 각 열의 너비 조정
-            const colSpan = mergedGroup.endCol - mergedGroup.startCol + 1;
-            const currentTotalWidth = state.table.colWidths.slice(mergedGroup.startCol, mergedGroup.endCol + 1).reduce((sum, w) => sum + w, 0);
-
-            if (requiredWidth > currentTotalWidth) {
-                // 확장 필요: 초과분을 각 열에 분배
-                const targetWidthPerCol = requiredWidth / colSpan;
-                for (let col = mergedGroup.startCol; col <= mergedGroup.endCol; col++) {
-                    state.table.colWidths[col] = targetWidthPerCol;
-                }
-                needsRecalculation = true;
-            } else if (requiredWidth < currentTotalWidth && currentTotalWidth > minWidth) {
-                // 축소 가능: 초기 크기까지만 축소
-                const targetWidth = Math.max(requiredWidth, minWidth);
-                const targetWidthPerCol = targetWidth / colSpan;
-                for (let col = mergedGroup.startCol; col <= mergedGroup.endCol; col++) {
-                    state.table.colWidths[col] = targetWidthPerCol;
-                }
-                needsRecalculation = true;
-            }
-        } else {
-            // 일반 셀: 해당 열의 너비 조정
-            const currentWidth = state.table.colWidths[state.cellEdit.col];
-
-            if (requiredWidth > currentWidth) {
-                // 확장 필요
-                state.table.colWidths[state.cellEdit.col] = requiredWidth;
-                needsRecalculation = true;
-            } else if (requiredWidth < currentWidth && currentWidth > minWidth) {
-                // 축소 가능: 초기 크기까지만 축소
-                const targetWidth = Math.max(requiredWidth, minWidth);
-                if (Math.abs(currentWidth - targetWidth) > 1) {
-                    state.table.colWidths[state.cellEdit.col] = targetWidth;
-                    needsRecalculation = true;
-                }
-            }
-        }
-
-        // 높이 조정 - 필요한 높이가 현재 크기보다 클 때만 확장, 축소 시 초기 크기까지만
-        if (mergedGroup) {
-            // 병합된 셀: 비례적으로 각 행의 높이 조정
-            const rowSpan = mergedGroup.endRow - mergedGroup.startRow + 1;
-            const currentTotalHeight = state.table.rowHeights.slice(mergedGroup.startRow, mergedGroup.endRow + 1).reduce((sum, h) => sum + h, 0);
-
-            if (requiredHeight > currentTotalHeight) {
-                // 확장 필요: 초과분을 각 행에 분배
-                const targetHeightPerRow = requiredHeight / rowSpan;
-                for (let row = mergedGroup.startRow; row <= mergedGroup.endRow; row++) {
-                    state.table.rowHeights[row] = targetHeightPerRow;
-                }
-                needsRecalculation = true;
-            } else if (requiredHeight < currentTotalHeight && currentTotalHeight > minHeight) {
-                // 축소 가능: 초기 크기까지만 축소
-                const targetHeight = Math.max(requiredHeight, minHeight);
-                const targetHeightPerRow = targetHeight / rowSpan;
-                for (let row = mergedGroup.startRow; row <= mergedGroup.endRow; row++) {
-                    state.table.rowHeights[row] = targetHeightPerRow;
-                }
-                needsRecalculation = true;
-            }
-        } else {
-            // 일반 셀: 해당 행의 높이 조정
-            const currentHeight = state.table.rowHeights[state.cellEdit.row];
-
-            if (requiredHeight > currentHeight) {
-                // 확장 필요
-                state.table.rowHeights[state.cellEdit.row] = requiredHeight;
-                needsRecalculation = true;
-            } else if (requiredHeight < currentHeight && currentHeight > minHeight) {
-                // 축소 가능: 초기 크기까지만 축소
-                const targetHeight = Math.max(requiredHeight, minHeight);
-                if (Math.abs(currentHeight - targetHeight) > 1) {
-                    state.table.rowHeights[state.cellEdit.row] = targetHeight;
-                    needsRecalculation = true;
-                }
-            }
-        }
-
-        // 셀 크기가 변경되었으면 재계산
-        if (needsRecalculation) {
-            tableManager.recalculateCells();
-
-            // 업데이트된 셀 정보 다시 가져오기
-            if (mergedGroup) {
-                const startCell = state.table.cells.find(c =>
-                    c.row === mergedGroup.startRow && c.col === mergedGroup.startCol
-                );
-                const endCell = state.table.cells.find(c =>
-                    c.row === mergedGroup.endRow && c.col === mergedGroup.endCol
-                );
-
-                if (startCell && endCell) {
-                    cellX = startCell.x;
-                    cellY = startCell.y;
-                    cellWidth = (endCell.x + endCell.width) - startCell.x;
-                    cellHeight = (endCell.y + endCell.height) - startCell.y;
-                }
-            } else {
-                const updatedCell = state.table.cells.find(c =>
-                    c.row === state.cellEdit.row && c.col === state.cellEdit.col
-                );
-                if (updatedCell) {
-                    cellX = updatedCell.x;
-                    cellY = updatedCell.y;
-                    cellWidth = updatedCell.width;
-                    cellHeight = updatedCell.height;
-                }
-            }
-        }
 
         // 셀 하이라이트
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
@@ -551,9 +423,15 @@ function Canvas() {
         ctx.lineWidth = 2;
         ctx.strokeRect(cellX, cellY, cellWidth, cellHeight);
 
-        // 텍스트 그리기
-        const textX = cellX + padding.paddingLeft;
-        const textY = cellY + padding.paddingTop + state.settings.fontSize;
+        // 텍스트 클리핑 영역 설정 (셀 범위를 벗어나지 않도록)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cellX, cellY, cellWidth, cellHeight);
+        ctx.clip();
+
+        // 텍스트 그리기 (스크롤 오프셋 적용)
+        const textX = cellX + padding.paddingLeft - state.cellEdit.scrollOffsetX;
+        const textY = cellY + padding.paddingTop + state.settings.fontSize - state.cellEdit.scrollOffsetY;
 
         ctx.fillStyle = state.settings.color;
         ctx.textAlign = 'left';
@@ -563,7 +441,7 @@ function Canvas() {
             ctx.fillText(line, textX, textY + index * lineHeight);
         });
 
-        // 커서 그리기
+        // 커서 그리기 (클리핑 영역 내부에서)
         if (state.cellEdit.cursorVisible) {
             // 커서 위치까지의 텍스트 길이 계산
             const textBeforeCursor = state.cellEdit.text.substring(0, state.cellEdit.cursorPosition);
@@ -587,6 +465,8 @@ function Canvas() {
             ctx.lineTo(cursorX, cursorY + state.settings.fontSize + 2);
             ctx.stroke();
         }
+
+        ctx.restore(); // 클리핑 해제
     }
     
 }).call(Canvas.prototype);

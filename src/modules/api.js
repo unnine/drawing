@@ -150,6 +150,122 @@ export const api = {
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
+    },
+
+    // ========================================
+    // 캔버스 프로젝트 저장/로드
+    // ========================================
+
+    /**
+     * 현재 캔버스 데이터를 서버에 저장
+     */
+    async saveCanvas(projectName = 'Untitled') {
+        const canvasData = {
+            table: state.table,
+            drawing: state.drawing,
+            cell: {
+                merged: state.cell.merged,
+                labels: state.cell.labels,  // 라벨 정보 포함
+                formats: state.cell.formats  // 개별 셀 포맷 포함
+            },
+            line: {
+                thicknesses: state.line.thicknesses,
+                colors: state.line.colors
+            },
+            cellFormat: state.cellFormat,
+            settings: state.settings
+        };
+
+        const projectData = {
+            name: projectName,
+            description: `Saved at ${new Date().toLocaleString()}`,
+            canvasData: canvasData
+        };
+
+        try {
+            uiController.updateStatus('저장 중...');
+            const response = await fetch(`${CONSTANTS.API.BASE_URL}/canvas/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(projectData)
+            });
+
+            if (response.ok) {
+                const saved = await response.json();
+                uiController.updateStatus(`저장 완료! (ID: ${saved.id})`);
+                alert(`프로젝트가 저장되었습니다!\nID: ${saved.id}\n이름: ${saved.name}`);
+                return saved;
+            } else {
+                throw new Error('저장 실패');
+            }
+        } catch (error) {
+            console.error('Save error:', error);
+            uiController.updateStatus('저장 실패');
+            alert('저장 중 오류가 발생했습니다. 서버를 확인해주세요.');
+        }
+    },
+
+    /**
+     * 서버에서 캔버스 데이터 불러오기
+     */
+    async loadCanvas(projectId) {
+        try {
+            uiController.updateStatus('불러오는 중...');
+            const response = await fetch(`${CONSTANTS.API.BASE_URL}/canvas/${projectId}`);
+
+            if (response.ok) {
+                const project = await response.json();
+                const data = project.canvasData;
+
+                // State 복원
+                state.table = data.table || { rows: 0, cols: 0, cells: [], x: 0, y: 0, width: 0, height: 0, rowHeights: [], colWidths: [] };
+                state.drawing = data.drawing || { texts: [], paths: [], currentPath: null };
+                state.cell.merged = data.cell?.merged || [];
+                state.cell.labels = data.cell?.labels || {};  // 라벨 정보 복원
+                state.cell.formats = data.cell?.formats || {};  // 개별 셀 포맷 복원
+                state.line.thicknesses = data.line?.thicknesses || { rows: {}, cols: {} };
+                state.line.colors = data.line?.colors || { rows: {}, cols: {} };
+                state.cellFormat = data.cellFormat || state.cellFormat;
+                state.settings = data.settings || state.settings;
+
+                // 재계산 및 렌더링
+                if (state.table.cells.length > 0) {
+                    const tableManager = await import('./tableManager.js').then(m => m.tableManager);
+                    tableManager.recalculateCells();
+                }
+                renderer.redraw();
+
+                uiController.updateStatus(`불러오기 완료! (${project.name})`);
+                alert(`프로젝트를 불러왔습니다!\n이름: ${project.name}\n수정: ${new Date(project.updatedAt).toLocaleString()}`);
+                return project;
+            } else {
+                throw new Error('불러오기 실패');
+            }
+        } catch (error) {
+            console.error('Load error:', error);
+            uiController.updateStatus('불러오기 실패');
+            alert('불러오기 중 오류가 발생했습니다. 서버를 확인해주세요.');
+        }
+    },
+
+    /**
+     * 저장된 프로젝트 목록 조회
+     */
+    async getProjectList() {
+        try {
+            const response = await fetch(`${CONSTANTS.API.BASE_URL}/canvas/list`);
+
+            if (response.ok) {
+                const projects = await response.json();
+                return projects;
+            } else {
+                throw new Error('목록 조회 실패');
+            }
+        } catch (error) {
+            console.error('List error:', error);
+            alert('프로젝트 목록을 불러올 수 없습니다.');
+            return [];
+        }
     }
 };
 

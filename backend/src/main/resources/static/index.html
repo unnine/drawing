@@ -70,6 +70,10 @@
                 <div class="context-menu-item" id="ctxCellFormat">
                     <span>셀 서식</span>
                 </div>
+                <div class="context-menu-divider"></div>
+                <div class="context-menu-item" id="ctxSetLabel">
+                    <span>🏷️ 라벨 지정</span>
+                </div>
             </div>
         </div>
         
@@ -124,6 +128,22 @@
 
         <div class="context-menu-item" id="ctxClearCanvas">
             <span>🗑️ 전체 지우기</span>
+        </div>
+
+        <div class="context-menu-divider"></div>
+
+        <div class="context-menu-item" id="ctxExtractData">
+            <span>📤 데이터 추출</span>
+        </div>
+
+        <div class="context-menu-divider"></div>
+
+        <div class="context-menu-item" id="ctxSaveCanvas">
+            <span>💾 프로젝트 저장</span>
+        </div>
+
+        <div class="context-menu-item" id="ctxLoadCanvas">
+            <span>📂 프로젝트 불러오기</span>
         </div>
 
         <div class="context-menu-divider"></div>
@@ -200,6 +220,55 @@
             <div class="popup-buttons">
                 <button id="cellFormatConfirm" class="btn btn-primary">확인</button>
                 <button id="cellFormatCancel" class="btn">취소</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 셀 라벨 지정 팝업 -->
+    <div id="labelPopup" class="popup-overlay" style="display: none;">
+        <div class="popup-content compact-popup">
+            <h3>셀 라벨 지정</h3>
+            <div class="popup-form single-column-form">
+                <div class="form-field">
+                    <label>라벨 이름</label>
+                    <input type="text" id="labelInput" placeholder="예: user_name, 사용자이름, total_price">
+                    <small style="color: #666; margin-top: 4px; display: block;">
+                        영문, 한글, 숫자, 언더스코어(_) 사용 가능
+                    </small>
+                </div>
+                <div id="labelInfo" style="margin-top: 10px; padding: 8px; background: #f0f0f0; border-radius: 4px; font-size: 12px;">
+                    <div><strong>선택된 셀:</strong> <span id="labelCellInfo">-</span></div>
+                    <div><strong>현재 라벨:</strong> <span id="labelCurrentLabel">없음</span></div>
+                </div>
+            </div>
+            <div class="popup-buttons">
+                <button id="labelConfirm" class="btn btn-primary">확인</button>
+                <button id="labelRemove" class="btn" style="background: #ff6b6b; color: white;">라벨 제거</button>
+                <button id="labelCancel" class="btn">취소</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 데이터 추출 결과 팝업 -->
+    <div id="extractPopup" class="popup-overlay" style="display: none;">
+        <div class="popup-content" style="max-width: 600px; max-height: 80vh;">
+            <h3>추출된 데이터</h3>
+            <div style="margin-bottom: 10px;">
+                <button id="extractCopyBtn" class="btn btn-primary" style="margin-right: 5px;">📋 클립보드 복사</button>
+                <button id="extractDownloadBtn" class="btn">💾 JSON 다운로드</button>
+            </div>
+            <textarea id="extractResult" readonly style="
+                width: 100%;
+                height: 400px;
+                font-family: 'Courier New', monospace;
+                font-size: 12px;
+                padding: 10px;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                background: #f9f9f9;
+            "></textarea>
+            <div class="popup-buttons">
+                <button id="extractClose" class="btn">닫기</button>
             </div>
         </div>
     </div>

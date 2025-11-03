@@ -84,6 +84,13 @@ export const eventHandlers = {
                 uiController.updateStatus(`표 선택됨: ${state.table.rows}x${state.table.cols}`);
             }
 
+            // Shift 키 없이 좌클릭: 셀 선택 해제 (표만 선택)
+            // 우클릭(컨텍스트 메뉴)은 제외
+            if (!e.shiftKey && state.cell.selected.length > 0 && e.button === 0) {
+                state.cell.selected = [];
+                renderer.redraw();
+            }
+
             // Shift 키 + 클릭: 셀 선택 (경계선이 아닐 때만)
             if (e.shiftKey) {
                 // 셀 편집 중이면 편집 완료

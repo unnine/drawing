@@ -621,6 +621,8 @@ body {
     margin: 0;
     padding: 6px 14px;
     font-size: 13px;
+    white-space: nowrap;  /* 텍스트 줄바꿈 방지 */
+    min-width: fit-content;  /* 내용에 맞는 최소 너비 */
 }
 
 /* ============================================================================

@@ -42,6 +42,8 @@ export const state = {
     cell: {
         selected: [],      // [{row, col}, ...]
         merged: [],        // [{cells: [{row, col}, ...], startRow, startCol, endRow, endCol}, ...]
+        labels: {},        // {"R0C0": "label_name", ...}
+        formats: {},       // {"R0C0": {horizontalAlign, verticalAlign, padding...}, ...}
         dragSelection: {
             isActive: false,
             startCell: null,   // {row, col}
@@ -70,8 +72,8 @@ export const state = {
         cursorPosition: 0,
         cursorVisible: true,
         cursorInterval: null,
-        initialColWidth: null,   // 편집 시작 시점의 열 너비
-        initialRowHeight: null,  // 편집 시작 시점의 행 높이
+        scrollOffsetY: 0,  // 세로 스크롤 오프셋
+        scrollOffsetX: 0,  // 가로 스크롤 오프셋
     },
     
     cellFormat: {

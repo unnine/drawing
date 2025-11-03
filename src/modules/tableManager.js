@@ -185,6 +185,78 @@ export const tableManager = {
         }
         
         return null;
+    },
+
+    // 표 완전 삭제 (메모리 누수 방지)
+    destroyTable() {
+        // 표 관련 상태 초기화
+        state.table = {
+            rows: 0,
+            cols: 0,
+            cells: [],
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            rowHeights: [],
+            colWidths: [],
+        };
+
+        // 표 컨트롤 상태 초기화
+        state.tableControl = {
+            isFocused: false,
+            isMoving: false,
+            isResizing: false,
+            resizeHandle: null,
+            startX: 0,
+            startY: 0,
+            moveStartX: 0,
+            moveStartY: 0,
+        };
+
+        // 경계선 상태 초기화
+        state.line = {
+            isResizing: false,
+            type: null,
+            index: -1,
+            startPos: 0,
+            hovered: null,
+            selected: null,
+            thicknesses: { rows: {}, cols: {} },
+            colors: { rows: {}, cols: {} },
+            shiftReleasedDuringResize: false,
+        };
+
+        // 셀 관련 상태 초기화
+        state.cell.selected = [];
+        state.cell.merged = [];
+        state.cell.labels = {};
+        state.cell.formats = {};
+        state.cell.dragSelection = {
+            isActive: false,
+            startCell: null,
+            currentCell: null,
+        };
+
+        // 표 안의 텍스트 제거
+        state.drawing.texts = state.drawing.texts.filter(t => !t.isInTable);
+
+        // 표 안의 경로 제거 (isInTable이 true인 것들)
+        state.drawing.paths = state.drawing.paths.filter(p => !p.isInTable);
+
+        // 셀 편집 중이었다면 종료
+        if (state.cellEdit.isEditing) {
+            if (state.cellEdit.cursorInterval) {
+                clearInterval(state.cellEdit.cursorInterval);
+            }
+            state.cellEdit.isEditing = false;
+            state.cellEdit.row = null;
+            state.cellEdit.col = null;
+            state.cellEdit.text = '';
+            state.cellEdit.cursorPosition = 0;
+            state.cellEdit.cursorVisible = true;
+            state.cellEdit.cursorInterval = null;
+        }
     }
 };
 
